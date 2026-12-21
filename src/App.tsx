@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { TaktScreen } from './takt/TaktScreen';
+import { TunerScreen } from './tuner/TunerScreen';
 
 const TABS = [
   { id: 'takt', label: 'Takt' },
-  { id: 'tuner', label: 'Tuner', soon: 'Der Tuner ist als Nächstes dran.' },
+  { id: 'tuner', label: 'Tuner' },
   { id: 'studio', label: 'Studio', soon: 'Hier spielst du bald mit dir selbst im Orchester.' },
   { id: 'heft', label: 'Heft', soon: 'Hier steht später, wann du was geübt hast.' },
 ];
@@ -19,6 +20,11 @@ export function App() {
         <div className="view" hidden={tab !== 'takt'}>
           <TaktScreen />
         </div>
+        {tab === 'tuner' && (
+          <div className="view">
+            <TunerScreen />
+          </div>
+        )}
         {current.soon && (
           <div className="view soon">
             <h1>{current.label}</h1>
