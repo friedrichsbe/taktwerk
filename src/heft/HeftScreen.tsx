@@ -35,13 +35,21 @@ export function HeftScreen() {
   const [undo, setUndo] = useState<Entry | null>(null);
   const [problem, setProblem] = useState('');
 
+  // Läuft der Takt weiter, wächst sein Eintrag, während man hier liest.
+  useEffect(() => {
+    const timer = setInterval(() => setEntries(readEntries()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+
   useEffect(() => {
     if (!undo) return;
     const timer = setTimeout(() => setUndo(null), 5000);
     return () => clearTimeout(timer);
   }, [undo]);
 
-  const store = (next: Entry[]) => {
+  // Immer auf dem gespeicherten Stand ändern: Ein laufender Takt schreibt nebenher mit.
+  const store = (change: (entries: Entry[]) => Entry[]) => {
+    const next = change(readEntries());
     writeEntries(next);
     setEntries(next);
   };
@@ -77,7 +85,7 @@ export function HeftScreen() {
       source: old?.source ?? 'hand',
       note: form.note.trim() || undefined,
     };
-    store(old ? entries.map((e) => (e.id === old.id ? entry : e)) : [...entries, entry]);
+    store((all) => (all.some((e) => e.id === entry.id) ? all.map((e) => (e.id === entry.id ? entry : e)) : [...all, entry]));
     setEditing(null);
   };
 
@@ -266,7 +274,7 @@ export function HeftScreen() {
                 className="danger"
                 onClick={() => {
                   setUndo(entries.find((e) => e.id === editing.id) ?? null);
-                  store(entries.filter((e) => e.id !== editing.id));
+                  store((all) => all.filter((e) => e.id !== editing.id));
                   setEditing(null);
                 }}
               >
@@ -282,7 +290,7 @@ export function HeftScreen() {
           <span>Eintrag gelöscht.</span>
           <button
             onClick={() => {
-              store([...entries, undo]);
+              store((all) => [...all, undo]);
               setUndo(null);
             }}
           >

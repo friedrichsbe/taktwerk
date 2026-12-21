@@ -39,6 +39,8 @@ interface Props {
 
 export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }: Props) {
   const [project, setProject] = useState(initial);
+  /** Immer der neueste Stand, auch wenn React noch nicht neu gezeichnet hat. */
+  const latest = useRef(initial);
   const [mode, setMode] = useState<Mode>('stopped');
   const [armed, setArmed] = useState<string | null>(() => (initial.tracks.find((t) => !activeTake(t)) ?? initial.tracks[0])?.id ?? null);
   const [cursor, setCursor] = useState(0);
@@ -66,15 +68,17 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
   const hasAudio = project.tracks.some((t) => activeTake(t));
   const loopRange = loop.on ? { from: (loop.from - 1) * bar, to: loop.to * bar } : undefined;
 
-  /** Jede Änderung wird sofort gespeichert. */
+  /**
+   * Jede Änderung wird sofort gespeichert. Nicht erst in React: Wer beim Aufnehmen auf
+   * „Zurück“ tippt, schließt den Screen, bevor der neu gezeichnet würde.
+   */
   const change = useCallback((next: (p: Project) => Project) => {
-    setProject((current) => {
-      const updated = { ...next(current), updatedAt: Date.now() };
-      saveProject(updated).catch((e) => {
-        console.error(e);
-        setMessage('Speichern fehlgeschlagen. Ist der Speicher voll?');
-      });
-      return updated;
+    const updated = { ...next(latest.current), updatedAt: Date.now() };
+    latest.current = updated;
+    setProject(updated);
+    saveProject(updated).catch((e) => {
+      console.error(e);
+      setMessage('Speichern fehlgeschlagen. Ist der Speicher voll?');
     });
   }, []);
 
@@ -83,7 +87,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
 
   /** Entfernen mit fünf Sekunden Bedenkzeit. Der Ton wird erst beim nächsten Start gelöscht. */
   const destroy = (text: string, next: (p: Project) => Project) => {
-    setUndo({ text, project: live.current.project });
+    setUndo({ text, project: latest.current });
     change(next);
   };
 
@@ -119,7 +123,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
         return;
       }
       change((p) => ({ ...p, tracks: p.tracks.map((t) => (t.id === trackId ? { ...t, takes: [...t.takes, take], activeTake: take.id } : t)) }));
-      const instrument = live.current.project.tracks.find((t) => t.id === trackId)?.instrument;
+      const instrument = latest.current.tracks.find((t) => t.id === trackId)?.instrument;
       if (instrument) addPractice(instrument, 'studio', take.frames / take.sampleRate, 5);
     },
     [change],
@@ -711,14 +715,14 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
           <div className="choices">
             <button
               onClick={async () => {
-                const copy = { ...project, id: newId(), title: `${project.title} (Kopie)`, updatedAt: Date.now() };
+                const copy = { ...latest.current, id: newId(), title: `${latest.current.title} (Kopie)`, updatedAt: Date.now() };
                 setPanel(null);
                 onDuplicate(copy);
               }}
             >
               Kopie anlegen
             </button>
-            <button className="danger" onClick={() => stop().then(() => onDelete(project))}>
+            <button className="danger" onClick={() => stop().then(() => onDelete(latest.current))}>
               Stück löschen
             </button>
           </div>

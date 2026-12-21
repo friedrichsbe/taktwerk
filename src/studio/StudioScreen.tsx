@@ -46,6 +46,7 @@ export function StudioScreen({ active }: { active: boolean }) {
     setError('');
     try {
       const { project, audio } = unpackProject(new Uint8Array(await file.arrayBuffer()));
+      await cleaned; // sonst könnte das Aufräumen den neuen Ton gleich wieder mitnehmen
       for (const [id, data] of audio) await saveAudio(id, data);
       await add(project);
     } catch (e) {
