@@ -148,7 +148,7 @@ export function Amsel({ running, getPosition, onUnit }: Props) {
     >
       {/* Hintergrund: ruht immer, damit nur die Amsel den Blick führt. */}
       <path d="M82 46 C114 40 146 66 148 102 C150 138 122 166 86 167 C50 168 24 140 24 108 C24 76 48 52 82 46 Z" fill="#f5b81f" />
-      <path d="M-600 384 C-300 350 -120 388 -10 372 C60 352 112 366 190 356 C272 346 330 362 402 346 C520 326 700 372 990 352 L990 470 L-600 470 Z" fill="#1f3488" />
+      <path d="M-600 384 C-300 350 -120 388 -10 372 C60 352 112 366 190 356 C272 346 330 362 402 346 C520 326 700 372 990 352 L990 900 L-600 900 Z" fill="#1f3488" />
       <path d="M46 318 C40 296 52 272 70 262 C78 288 70 310 46 318 Z M48 318 C28 310 16 292 18 274 C38 278 50 296 48 318 Z" fill="#2f8a63" />
       <path d="M46 316 C50 336 50 352 46 372" stroke="#2f8a63" strokeWidth="3" fill="none" />
 
