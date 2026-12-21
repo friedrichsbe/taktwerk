@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { clampBpm, tapTempo, tempoTerm } from './tempo';
+import { clampBpm, stairs, tapTempo, tempoTerm } from './tempo';
 
 describe('tempo', () => {
   test('begrenzt und benennt', () => {
@@ -21,4 +21,10 @@ describe('tempo', () => {
     expect(tapTempo(taps, 9000)).toBeNull();
     expect(tapTempo(taps, 10000)).toBe(60);
   });
+});
+
+test('Stufen der Treppe hinauf und hinab', () => {
+  expect(stairs(100, 110, 4)).toEqual([100, 104, 108, 110]);
+  expect(stairs(90, 80, 5)).toEqual([90, 85, 80]);
+  expect(stairs(60, 60, 4)).toEqual([60]);
 });

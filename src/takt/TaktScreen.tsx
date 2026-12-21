@@ -5,6 +5,7 @@ import { loadSettings, saveSettings } from '../settings';
 import { Amsel } from './Amsel';
 import { buildPattern, DEFAULT_METER, defaultLevels, meterById, METERS, unitCount, type Level } from './meters';
 import { clampBpm, tapTempo, tempoTerm } from './tempo';
+import { Trainer } from './Trainer';
 
 const metronome = new Metronome();
 
@@ -31,6 +32,7 @@ const DEFAULTS = {
   swing: 50,
   sound: 'holz' as Sound,
   haptic: false,
+  trainer: { on: false, step: 4, every: 4, target: 120, gap: false },
 };
 
 /** Antippen ändert um eins, Halten läuft weiter. */
@@ -89,7 +91,9 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
   const [running, setRunning] = useState(false);
   const [unit, setUnit] = useState(-1);
   const [failed, setFailed] = useState(false);
-  const [drawer, setDrawer] = useState<'meter' | 'sound' | null>(null);
+  const [drawer, setDrawer] = useState<'meter' | 'sound' | 'trainer' | null>(null);
+  /** Das Tempo, das die Treppe gerade erreicht hat. */
+  const [climbed, setClimbed] = useState<number | null>(null);
   // Notenständer: Nur noch die Amsel und die Zählzeiten, für den Blick aus der Entfernung.
   const [stand, setStand] = useState(false);
   const taps = useRef<number[]>([]);
@@ -100,9 +104,18 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
   const levels = settings.levels[meter.id]?.length === count ? settings.levels[meter.id] : defaultLevels(meter);
   const change = (part: Partial<typeof DEFAULTS>) => setSettings((s) => ({ ...s, ...part }));
 
+  const trainer = { ...DEFAULTS.trainer, ...settings.trainer };
+  const shown = running && climbed !== null ? climbed : bpm;
+
   const beat: Beat = useMemo(
-    () => ({ bpm, pattern: buildPattern(meter, levels, settings.subdivision, settings.subdivision === 2 ? settings.swing : 50), sound: settings.sound }),
-    [bpm, meter, levels.join(), settings.subdivision, settings.swing, settings.sound],
+    () => ({
+      bpm,
+      pattern: buildPattern(meter, levels, settings.subdivision, settings.subdivision === 2 ? settings.swing : 50),
+      sound: settings.sound,
+      trainer: trainer.on ? { step: trainer.step, every: trainer.every, target: clampBpm(trainer.target) } : null,
+      gap: trainer.gap ? 4 : 0,
+    }),
+    [bpm, meter, levels.join(), settings.subdivision, settings.swing, settings.sound, trainer.on, trainer.step, trainer.every, trainer.target, trainer.gap],
   );
 
   useEffect(() => saveSettings('takt', settings), [settings]);
@@ -110,6 +123,7 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
 
   useEffect(() => {
     metronome.onInterrupted = () => setRunning(false);
+    metronome.onTempo = setClimbed;
     // Nimmt das Studio auf oder spielt ab, hat der Takt hier zu schweigen.
     const silence = () => {
       metronome.stop();
@@ -124,7 +138,7 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
 
   useWakeLock(running);
   useEffect(() => (running ? sitWhile(currentInstrument(), 'takt') : undefined), [running]);
-  useEffect(() => onRunning?.(running, bpm), [running, bpm]);
+  useEffect(() => onRunning?.(running, shown), [running, shown]);
 
   // Vibrieren im Takt, passend zur Betonung.
   useEffect(() => {
@@ -151,6 +165,7 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
       return;
     }
     setFailed(false);
+    setClimbed(null);
     setRunning(true);
     try {
       await metronome.start(beat);
@@ -178,9 +193,11 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
       ? 'Die Amsel wartet auf dich.'
       : settings.sound === 'stumm'
         ? 'Sie zählt ganz leise. Schau ihr zu.'
-        : bpm > 150
-          ? 'Die Amsel kommt ins Schwitzen.'
-          : 'Sie zählt mit.';
+        : trainer.on && shown !== clampBpm(trainer.target)
+          ? `Die Treppe führt bis ${clampBpm(trainer.target)}.`
+          : shown > 150
+            ? 'Die Amsel kommt ins Schwitzen.'
+            : 'Sie zählt mit.';
 
   return (
     <div className={stand ? 'takt stand' : 'takt'}>
@@ -220,7 +237,7 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
       </ol>
       {stand && (
         <button className="leave-stand" onClick={() => setStand(false)}>
-          {bpm} {noteValue} · zurück
+          {shown} {noteValue} · zurück
         </button>
       )}
 
@@ -229,10 +246,10 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
           <button className="step minus" aria-label="Langsamer" {...slower}>
             −
           </button>
-          <button className="bpm" onPointerDown={tap} onClick={(e) => e.detail === 0 && tap()} aria-label={`${bpm} Schläge pro Minute, antippen um das Tempo vorzugeben`}>
-            <strong>{bpm}</strong>
+          <button className="bpm" onPointerDown={tap} onClick={(e) => e.detail === 0 && tap()} aria-label={`${shown} Schläge pro Minute, antippen um das Tempo vorzugeben`}>
+            <strong>{shown}</strong>
             <span>
-              {noteValue} · {tempoTerm(bpm)} · antippen
+              {noteValue} · {tempoTerm(shown)} · antippen
             </span>
           </button>
           <button className="step plus" aria-label="Schneller" {...faster}>
@@ -243,6 +260,9 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
           <button className="go" onClick={toggle}>
             {running ? 'Abwinken' : 'Einsatz'}
           </button>
+          <button className={trainer.on ? 'more climbing' : 'more'} onClick={() => setDrawer(drawer === 'trainer' ? null : 'trainer')} aria-expanded={drawer === 'trainer'}>
+            Treppe
+          </button>
           <button className="more" onClick={() => setDrawer(drawer === 'sound' ? null : 'sound')} aria-expanded={drawer === 'sound'}>
             Klang
           </button>
@@ -250,9 +270,9 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
       </div>
 
       {drawer && (
-        <div className="drawer" role="dialog" aria-label={drawer === 'meter' ? 'Taktart wählen' : 'Klang und Unterteilung'}>
+        <div className="drawer" role="dialog" aria-label={drawer === 'meter' ? 'Taktart wählen' : drawer === 'sound' ? 'Klang und Unterteilung' : 'Tempo-Treppe'}>
           <div className="drawer-head">
-            <h2>{drawer === 'meter' ? 'Taktart' : 'Klang'}</h2>
+            <h2>{drawer === 'meter' ? 'Taktart' : drawer === 'sound' ? 'Klang' : 'Tempo-Treppe'}</h2>
             <button className="close" onClick={() => setDrawer(null)}>
               Fertig
             </button>
@@ -276,6 +296,8 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
                 </button>
               ))}
             </div>
+          ) : drawer === 'trainer' ? (
+            <Trainer from={bpm} current={shown} value={trainer} onChange={(part) => change({ trainer: { ...trainer, ...part } })} />
           ) : (
             <>
               <div className="choices" role="group" aria-label="Klang">

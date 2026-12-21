@@ -27,3 +27,13 @@ export function tapTempo(taps: number[], now: number): number | null {
   const median = gaps.length % 2 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
   return clampBpm(60000 / median);
 }
+
+/** Die Stufen der Tempo-Treppe vom Start bis zum Ziel, beide eingeschlossen. */
+export function stairs(from: number, to: number, step: number): number[] {
+  const out = [from];
+  while (out[out.length - 1] !== to && step > 0 && out.length < 500) {
+    const last = out[out.length - 1];
+    out.push(to > last ? Math.min(to, last + step) : Math.max(to, last - step));
+  }
+  return out;
+}

@@ -585,3 +585,10 @@ nav [aria-current] span { background: var(--beak); }
 @media (orientation: portrait) and (min-width: 700px) {
   .app { max-width: 680px; }
 }
+
+/* Tempo-Treppe */
+.stairs { display: block; width: 100%; max-width: 420px; margin: 0 auto; }
+.stairs rect { fill: var(--paper-shade); }
+.stairs rect.reached { fill: var(--ink); }
+.stairs text { font: 400 14px var(--title); font-variant-numeric: lining-nums; fill: var(--ink); }
+.actions .more.climbing { background: var(--beak); color: var(--ink); }

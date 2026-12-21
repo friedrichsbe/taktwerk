@@ -47,9 +47,13 @@ class Click extends AudioWorkletProcessor {
       if (data.type === 'start') {
         this.run = data.run;
         this.running = true;
-        this.bpm = data.bpm;
+        this.bpm = this.baseBpm = data.bpm;
         this.pattern = data.pattern;
         this.sound = data.sound;
+        this.trainer = data.trainer || null;
+        this.gap = data.gap || 0;
+        this.bars = 0;
+        this.muted = false;
         this.pending = null;
         this.list = null;
         this.index = 0;
@@ -100,20 +104,38 @@ class Click extends AudioWorkletProcessor {
     this.next = this.index < this.list.length ? this.list[this.index].frame : Infinity;
   }
 
+  /** Ein neuer Takt: Ist eine Stufe der Treppe dran, und schweigt er? */
+  bar() {
+    const t = this.trainer;
+    if (t && this.bars > 0 && this.bars % t.every === 0) {
+      this.bpm = t.target > this.bpm ? Math.min(t.target, this.bpm + t.step) : Math.max(t.target, this.bpm - t.step);
+    }
+    this.bars++;
+    this.muted = this.gap > 0 && this.bars % this.gap === 0;
+  }
+
   step(frame) {
     if (this.list) return this.tick();
     let step = this.pattern.steps[this.index];
     if (step.beat >= 0 && this.pending) {
-      const { bpm, pattern, sound } = this.pending;
+      const { bpm, pattern, sound, trainer, gap } = this.pending;
       this.pending = null;
+      this.trainer = trainer || null;
+      this.gap = gap || 0;
+      // Nur ein neu gewähltes Tempo ersetzt das, was die Tempo-Treppe erreicht hat.
+      const tempo = bpm === this.baseBpm ? this.bpm : bpm;
+      this.baseBpm = bpm;
       // Im neuen Muster beim selben Schlag weitermachen, sonst mit der Eins.
       const at = pattern.steps.findIndex((s) => s.beat === step.beat);
-      Object.assign(this, { bpm, pattern, sound, index: Math.max(0, at) });
+      Object.assign(this, { bpm: tempo, pattern, sound, index: Math.max(0, at) });
       step = pattern.steps[this.index];
     }
 
+    if (this.index === 0) this.bar();
+
     if (step.beat >= 0) {
       this.port.postMessage({
+        bpm: this.bpm,
         run: this.run,
         frame,
         beat: step.beat,
@@ -124,7 +146,7 @@ class Click extends AudioWorkletProcessor {
         framesPerBeat: step.span * this.framesPerUnit(),
       });
     }
-    if (step.level > 0) {
+    if (step.level > 0 && !this.muted) {
       this.age = 0;
       this.level = step.level;
     }

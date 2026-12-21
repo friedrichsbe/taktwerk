@@ -7,6 +7,10 @@ export interface Beat {
   bpm: number;
   pattern: Pattern;
   sound: Sound;
+  /** Tempo-Treppe: alle `every` Takte um `step` Richtung `target`. */
+  trainer?: { step: number; every: number; target: number } | null;
+  /** Jeder wievielte Takt schweigt, 0 = keiner. */
+  gap?: number;
 }
 
 /** Die einzige Stelle, die Web Audio für den Takt anfasst. */
@@ -19,13 +23,17 @@ export class Metronome {
 
   /** Wird gerufen, wenn das System den Ton unterbricht (Anruf, andere App). */
   onInterrupted: () => void = () => {};
+  /** Das Tempo, mit dem gerade geschlagen wird (mit Tempo-Treppe ein anderes als eingestellt). */
+  onTempo: (bpm: number) => void = () => {};
 
   private async init() {
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     await ctx.audioWorklet.addModule(new URL('click.worklet.js', document.baseURI).href);
     const node = new AudioWorkletNode(ctx, 'click', { numberOfInputs: 0, outputChannelCount: [1] });
-    node.port.onmessage = ({ data }: MessageEvent<BeatEvent & { run: number }>) => {
-      if (data.run === this.run) this.events.push(data);
+    node.port.onmessage = ({ data }: MessageEvent<BeatEvent & { run: number; bpm?: number }>) => {
+      if (data.run !== this.run) return;
+      this.events.push(data);
+      if (data.bpm) this.onTempo(data.bpm);
     };
     node.connect(ctx.destination);
     ctx.onstatechange = () => {

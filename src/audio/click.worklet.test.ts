@@ -133,3 +133,37 @@ describe('Click-Worklet', () => {
     near(onsets(render(processor, 2)), frames);
   });
 });
+
+describe('Tempo-Treppe', () => {
+  const run = (extra: Record<string, unknown>, seconds = 20) => {
+    scope.currentFrame = 0;
+    const processor = new Click();
+    processor.port.onmessage({ data: { type: 'start', bpm: 120, pattern: pattern('2/4'), sound: 'holz', run: 1, ...extra } });
+    const audio = render(processor, seconds);
+    return { processor, audio };
+  };
+
+  test('steigt alle zwei Takte um die Stufe und bleibt am Ziel', () => {
+    const { processor } = run({ trainer: { step: 30, every: 2, target: 170 } });
+    const downbeats = beatsOf(processor).filter((m: any) => m.beat === 0).map((m: any) => m.bpm);
+    expect(downbeats.slice(0, 7)).toEqual([120, 120, 150, 150, 170, 170, 170]);
+  });
+
+  test('behält die erreichte Stufe, wenn sich nur der Klang ändert', () => {
+    const { processor } = run({ trainer: { step: 30, every: 1, target: 180 } }, 3);
+    processor.port.onmessage({ data: { type: 'set', bpm: 120, pattern: pattern('2/4'), sound: 'rand', trainer: { step: 30, every: 1, target: 180 } } });
+    render(processor, 1);
+    expect(processor.bpm).toBe(180);
+    processor.port.onmessage({ data: { type: 'set', bpm: 90, pattern: pattern('2/4'), sound: 'rand', trainer: null } });
+    render(processor, 2);
+    expect(processor.bpm).toBe(90);
+  });
+
+  test('lässt jeden vierten Takt schweigen, zählt aber weiter', () => {
+    const { processor, audio } = run({ gap: 4 }, 8.4);
+    // 2/4 bei 120: Auftakt 0,5 s, Takt 4 liegt bei 3,5 bis 4,5 s, Takt 8 bei 7,5 bis 8,5 s.
+    expect(onsets(audio).filter((i) => i > 3.45 * 48000 && i < 4.45 * 48000)).toHaveLength(0);
+    expect(onsets(audio).filter((i) => i > 4.45 * 48000 && i < 5.45 * 48000)).toHaveLength(2);
+    expect(beatsOf(processor).length).toBeGreaterThanOrEqual(16);
+  });
+});
