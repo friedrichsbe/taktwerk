@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'vitest';
+import { METERS } from './meters';
 import { ICTUS, REST, poseAt, tipAt } from './pose';
 
 const near = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 describe('Schlagfigur', () => {
-  for (const beats of [2, 3, 4]) {
+  for (const beats of [1, 2, 3, 4, 5, 6]) {
     test(`${beats}er-Takt: Stab setzt auf jedem Schlag am Punkt auf`, () => {
       for (let beat = 0; beat < beats; beat++) {
         expect(near(tipAt({ beat, beats, t: 0 }), ICTUS[beats][beat])).toBeLessThan(0.001);
@@ -45,5 +46,9 @@ describe('Schlagfigur', () => {
     const pose = poseAt({ beat: 2, beats: 4, t: 0.5 }, true);
     expect(pose.tip).toEqual(ICTUS[4][2]);
     expect([pose.trail, pose.bob, pose.tilt]).toEqual(['', 0, 0]);
+  });
+
+  test('jede Taktart hat eine Figur mit so vielen Punkten, wie sie Schläge hat', () => {
+    for (const meter of METERS) expect(ICTUS[meter.figure], meter.id).toHaveLength(meter.beats.length);
   });
 });

@@ -3,7 +3,7 @@ import { clampBpm, tapTempo, tempoTerm } from './tempo';
 
 describe('tempo', () => {
   test('begrenzt und benennt', () => {
-    expect([clampBpm(5), clampBpm(999), clampBpm(92.4)]).toEqual([30, 240, 92]);
+    expect([clampBpm(5), clampBpm(999), clampBpm(92.4)]).toEqual([20, 300, 92]);
     expect([tempoTerm(50), tempoTerm(92), tempoTerm(132), tempoTerm(200)]).toEqual(['Largo', 'Andante', 'Allegro', 'Presto']);
   });
 

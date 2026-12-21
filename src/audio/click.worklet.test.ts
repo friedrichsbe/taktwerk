@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import source from '../../public/click.worklet.js?raw';
+import { buildPattern, defaultLevels, meterById, type Level } from '../takt/meters';
 
 // Der Worklet läuft hier in einer nachgestellten Audio-Umgebung, Block für Block.
 const scope = globalThis as Record<string, any>;
@@ -21,19 +22,43 @@ function render(processor: any, seconds: number) {
   while (scope.currentFrame < end) {
     const block = new Float32Array(128);
     processor.process([], [[block]]);
-    out.push(...block);
+    for (let i = 0; i < 128; i++) out.push(block[i]);
     scope.currentFrame += 128;
   }
   return out;
 }
 
+const pattern = (id: string, subdivision = 0, swing = 50, levels?: Level[]) => {
+  const meter = meterById(id);
+  return buildPattern(meter, levels ?? defaultLevels(meter), subdivision, swing);
+};
+function start(bpm: number, p = pattern('4/4'), sound = 'holz') {
+  scope.currentFrame = 0;
+  const processor = new Click();
+  processor.port.onmessage({ data: { type: 'start', bpm, pattern: p, sound, run: 1 } });
+  return processor;
+}
 const beatsOf = (processor: any) => processor.port.sent.filter((m: any) => m.beat >= 0);
+/** Wo im Ton ein Klick beginnt: erstes hörbares Sample nach mindestens 20 ms Ruhe. */
+function onsets(audio: number[]) {
+  const found: number[] = [];
+  let quiet = Infinity;
+  audio.forEach((v, i) => {
+    if (Math.abs(v) > 0.001) {
+      if (quiet > 960) found.push(i);
+      quiet = 0;
+    } else quiet++;
+  });
+  return found;
+}
+const near = (actual: number[], expected: number[]) => {
+  expect(actual).toHaveLength(expected.length);
+  actual.forEach((v, i) => expect(Math.abs(v - expected[i]), `Klick ${i}`).toBeLessThan(48));
+};
 
 describe('Click-Worklet', () => {
   test('setzt nach einem stillen Auftakt jeden Schlag aufs Sample, auch bei krummem Tempo', () => {
-    scope.currentFrame = 0;
-    const processor = new Click();
-    processor.port.onmessage({ data: { type: 'start', bpm: 92, beats: 4, run: 1 } });
+    const processor = start(92);
     const audio = render(processor, 60);
     const perBeat = (48000 * 60) / 92;
     const beats = beatsOf(processor);
@@ -46,19 +71,48 @@ describe('Click-Worklet', () => {
   });
 
   test('wendet ein neues Tempo erst ab dem nächsten Schlag an', () => {
-    scope.currentFrame = 0;
-    const processor = new Click();
-    processor.port.onmessage({ data: { type: 'start', bpm: 120, beats: 4, run: 1 } });
+    const processor = start(120);
     render(processor, 0.75);
-    processor.port.onmessage({ data: { type: 'set', bpm: 60, beats: 3 } });
+    processor.port.onmessage({ data: { type: 'set', bpm: 60, pattern: pattern('3/4'), sound: 'holz' } });
     render(processor, 3);
     expect(beatsOf(processor).slice(0, 3).map((m: any) => m.frame)).toEqual([24000, 48000, 96000]);
+    expect(beatsOf(processor)[1].beats).toBe(3);
+  });
+
+  test('dirigiert 7/8 in drei ungleich langen Schlägen und klickt jede Achtel', () => {
+    const processor = start(240, pattern('7/8 2+2+3'));
+    const audio = render(processor, 3.6);
+    const eighth = 12000;
+    expect(beatsOf(processor).slice(0, 4).map((m: any) => [m.beat, m.frame, m.framesPerBeat, m.unit])).toEqual([
+      [0, 36000, 2 * eighth, 0], // Auftakt so lang wie der letzte Schlag: drei Achtel
+      [1, 60000, 2 * eighth, 2],
+      [2, 84000, 3 * eighth, 4],
+      [0, 120000, 2 * eighth, 0],
+    ]);
+    near(onsets(audio).slice(0, 8), Array.from({ length: 8 }, (_, i) => 36000 + i * eighth));
+  });
+
+  test('unterteilt mit Swing und lässt stumme Schläge samt Unterteilung aus', () => {
+    const processor = start(60, pattern('2/4', 2, 66, [3, 0]));
+    const audio = render(processor, 4.9);
+    // Auftakt 1 s, dann Schlag 1 mit Nachschlag bei 66 %, Schlag 2 stumm.
+    near(onsets(audio), [48000, 48000 + 31680, 144000, 144000 + 31680]);
+    expect(beatsOf(processor).map((m: any) => m.beat)).toEqual([0, 1, 0, 1]);
+  });
+
+  test('jeder Klang ist hörbar, übersteuert nicht, „stumm“ schweigt', () => {
+    for (const sound of ['holz', 'rand', 'hell', 'piep', 'stumm']) {
+      const peak = Math.max(...render(start(120, pattern('4/4', 4), sound), 1.2).map(Math.abs));
+      if (sound === 'stumm') expect(peak).toBe(0);
+      else {
+        expect(peak, sound).toBeGreaterThan(0.25);
+        expect(peak, sound).toBeLessThanOrEqual(1);
+      }
+    }
   });
 
   test('schweigt nach Stopp', () => {
-    scope.currentFrame = 0;
-    const processor = new Click();
-    processor.port.onmessage({ data: { type: 'start', bpm: 120, beats: 4, run: 1 } });
+    const processor = start(120);
     render(processor, 1);
     processor.port.onmessage({ data: { type: 'stop' } });
     expect(Math.max(...render(processor, 2).map(Math.abs))).toBe(0);

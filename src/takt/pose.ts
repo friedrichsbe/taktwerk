@@ -7,11 +7,19 @@ export type Point = readonly [number, number];
  * Wo der Stab auf jedem Schlag aufsetzt, gesehen vom Pult aus: im Vierertakt geht
  * die Zwei nach rechts und die Drei nach links.
  */
-export const ICTUS: Record<number, Point[]> = {
-  2: [[322, 272], [340, 202]],
-  3: [[324, 272], [284, 232], [330, 178]],
-  4: [[324, 272], [368, 228], [284, 222], [332, 170]],
+export const ICTUS: Record<string, Point[]> = {
+  '1': [[324, 272]],
+  '2': [[322, 272], [340, 202]],
+  '3': [[324, 272], [284, 232], [330, 178]],
+  '4': [[324, 272], [368, 228], [284, 222], [332, 170]],
+  // Fünf als 3+2 und als 2+3: Der große Schwung zur anderen Seite beginnt die zweite Gruppe.
+  '5': [[324, 272], [352, 234], [382, 218], [278, 226], [332, 170]],
+  '5b': [[324, 272], [364, 232], [292, 232], [262, 214], [332, 170]],
+  '6': [[324, 272], [354, 240], [384, 220], [284, 232], [258, 212], [332, 172]],
 };
+
+/** Welche Figur zu dieser Stelle gehört. */
+const figureOf = ({ figure, beats }: Position) => ICTUS[figure ?? String(beats)] ?? ICTUS['4'];
 
 /** Stab in Ruhe, leicht gesenkt. */
 export const REST: Point = [292, 302];
@@ -26,8 +34,9 @@ function bezier(a: Point, b: Point, c: Point, d: Point, u: number): Point {
  * Stabspitze. Sie verlässt jeden Aufsetzpunkt nach oben und fällt von oben in den nächsten,
  * schnell am Schlag und langsam im Scheitel. Der Knick unten macht den Schlag ablesbar.
  */
-export function tipAt({ beat, beats, t }: Position): Point {
-  const points = ICTUS[beats] ?? ICTUS[4];
+export function tipAt(position: Position): Point {
+  const { beat, t } = position;
+  const points = figureOf(position);
   const from = beat < 0 ? REST : points[beat % points.length];
   const next = beat < 0 ? 0 : (beat + 1) % points.length;
   const to = points[next];
@@ -74,15 +83,15 @@ export const headTilt = (tip: Point) => (tip[1] - 220) * 0.05;
 
 /** `calm` = „Bewegung reduzieren“: Der Stab springt von Schlag zu Schlag, ohne Gleiten. */
 export function poseAt(position: Position, calm = false): Pose {
-  const { beat, beats, t } = position;
-  const points = ICTUS[beats] ?? ICTUS[4];
+  const { beat, t } = position;
+  const points = figureOf(position);
   const landed = beat >= 0 ? points[beat % points.length] : null;
   const tip = calm ? (landed ?? REST) : tipAt(position);
 
   let trail = '';
   if (!calm) {
     trail = `M${xy(tip)}`;
-    for (let k = 1; k <= 8; k++) trail += ` L${xy(tipAt({ beat, beats, t: Math.max(0, t - k * 0.04) }))}`;
+    for (let k = 1; k <= 8; k++) trail += ` L${xy(tipAt({ ...position, t: Math.max(0, t - k * 0.04) }))}`;
   }
 
   const distance = Math.min(t, 1 - t);

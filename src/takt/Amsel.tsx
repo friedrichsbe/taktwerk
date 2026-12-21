@@ -5,8 +5,8 @@ import type { Position } from './timeline';
 interface Props {
   running: boolean;
   getPosition: () => Position | null;
-  /** Nur beim Wechsel des Schlags gerufen; -1 steht für „keiner“. */
-  onBeat: (beat: number) => void;
+  /** Nur beim Wechsel der Zähleinheit gerufen; -1 steht für „keine“. */
+  onUnit: (unit: number) => void;
 }
 
 const REST_TILT = -6;
@@ -15,7 +15,7 @@ const REST_TILT = -6;
  * Die Bühne. React zeichnet sie einmal; bewegt wird direkt am SVG,
  * damit bei 60 Bildern pro Sekunde nichts neu gerendert werden muss.
  */
-export function Amsel({ running, getPosition, onBeat }: Props) {
+export function Amsel({ running, getPosition, onUnit }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const tipRef = useRef<Point>(REST);
 
@@ -50,17 +50,17 @@ export function Amsel({ running, getPosition, onBeat }: Props) {
     };
 
     let frame = 0;
-    let lastBeat = -1;
+    let lastUnit = -1;
     let tilt = REST_TILT;
 
     const loop = () => {
       const position = running ? getPosition() : null;
-      let beat = -1;
+      let unit = -1;
       let happy = false;
 
       if (position) {
         const pose = poseAt(position, calm.matches);
-        beat = position.beat;
+        unit = position.unit ?? position.beat;
         happy = pose.happy;
         tipRef.current = pose.tip;
         tilt = pose.tilt;
@@ -90,15 +90,15 @@ export function Amsel({ running, getPosition, onBeat }: Props) {
       }
 
       root.classList.toggle('happy', happy);
-      if (beat !== lastBeat) {
-        lastBeat = beat;
-        onBeat(beat);
+      if (unit !== lastUnit) {
+        lastUnit = unit;
+        onUnit(unit);
       }
       frame = requestAnimationFrame(loop);
     };
     loop();
     return () => cancelAnimationFrame(frame);
-  }, [running, getPosition, onBeat]);
+  }, [running, getPosition, onUnit]);
 
   const rest = wingFor(REST);
 

@@ -1,28 +1,75 @@
 // Der Taktgeber läuft im Audio-Thread und zählt Samples. Dadurch wackelt er nicht,
-// auch wenn die Oberfläche gerade beschäftigt ist.
+// auch wenn die Oberfläche gerade beschäftigt ist. Was er in einem Takt spielt, steht
+// im Muster aus src/takt/meters.ts.
+
+// Lautstärke je Stufe: stumm, leise, normal, betont, Zwischenschlag.
+const GAINS = [0, 0.22, 0.5, 0.72, 0.18];
+
+// Jeder Klang: Dauer in Sekunden und die Wellenform (t = Sekunden seit Anschlag).
+const TAU = 2 * Math.PI;
+const SOUNDS = {
+  holz: {
+    length: 0.05,
+    wave: (t, accent) => {
+      const f = accent ? 1760 : 1175;
+      return (Math.sin(TAU * f * t) + 0.35 * Math.sin(TAU * f * 2.76 * t)) * Math.exp(-t / 0.009);
+    },
+  },
+  rand: {
+    // Schlag auf den Trommelrand: kurzes Rauschen über einem hohen Ton.
+    length: 0.04,
+    wave: (t, accent, noise) => (0.8 * noise * Math.exp(-t / 0.003) + Math.sin(TAU * (accent ? 820 : 520) * t) * Math.exp(-t / 0.008)) * 0.9,
+  },
+  hell: {
+    // Setzt sich auch gegen die Trompete durch.
+    length: 0.045,
+    wave: (t, accent) => {
+      const f = accent ? 3400 : 2600;
+      return Math.tanh(3 * Math.sin(TAU * f * t)) * Math.exp(-t / 0.012) * 1.15;
+    },
+  },
+  piep: {
+    length: 0.07,
+    wave: (t, accent) => Math.sin(TAU * (accent ? 1320 : 880) * t) * Math.min(1, (0.07 - t) / 0.012),
+  },
+  stumm: { length: 0, wave: () => 0 },
+};
+
 class Click extends AudioWorkletProcessor {
   constructor() {
     super();
     this.running = false;
     this.run = 0;
-    this.bpm = 92;
-    this.beats = 4;
-    this.next = 0; // Frame des nächsten Schlags, mit Nachkommastellen (sonst summiert sich Rundung auf)
-    this.index = 0;
+    this.seed = 1;
     this.age = Infinity;
-    this.accent = false;
 
     this.port.onmessage = ({ data }) => {
       if (data.type === 'start') {
-        Object.assign(this, { bpm: data.bpm, beats: data.beats, run: data.run, running: true, index: 0 });
-        const framesPerBeat = this.framesPerBeat();
-        // Ein stiller Auftakt vor der ersten Eins.
-        this.next = currentFrame + framesPerBeat;
-        this.port.postMessage({ run: this.run, frame: currentFrame, beat: -1, beats: this.beats, framesPerBeat });
-      } else if (data.type === 'set') {
-        // Gilt ab dem nächsten Schlag, der laufende bleibt, wie er ist.
+        this.run = data.run;
+        this.running = true;
         this.bpm = data.bpm;
-        this.beats = data.beats;
+        this.pattern = data.pattern;
+        this.sound = data.sound;
+        this.pending = null;
+        this.index = 0;
+        this.age = Infinity;
+        // Ein stiller Auftakt vor der ersten Eins, so lang wie der letzte Schlag des Takts.
+        const last = [...this.pattern.steps].reverse().find((s) => s.beat >= 0);
+        const lead = last.span * this.framesPerUnit();
+        this.next = currentFrame + lead; // mit Nachkommastellen, sonst summiert sich Rundung auf
+        this.port.postMessage({
+          run: this.run,
+          frame: currentFrame,
+          beat: -1,
+          beats: this.pattern.beats,
+          figure: this.pattern.figure,
+          unit: -1,
+          span: last.span,
+          framesPerBeat: lead,
+        });
+      } else if (data.type === 'set') {
+        // Gilt ab dem nächsten dirigierten Schlag, der laufende bleibt, wie er ist.
+        this.pending = data;
       } else if (data.type === 'stop') {
         this.running = false;
         this.age = Infinity;
@@ -30,8 +77,41 @@ class Click extends AudioWorkletProcessor {
     };
   }
 
-  framesPerBeat() {
+  framesPerUnit() {
     return (sampleRate * 60) / this.bpm;
+  }
+
+  step(frame) {
+    let step = this.pattern.steps[this.index];
+    if (step.beat >= 0 && this.pending) {
+      const { bpm, pattern, sound } = this.pending;
+      this.pending = null;
+      // Im neuen Muster beim selben Schlag weitermachen, sonst mit der Eins.
+      const at = pattern.steps.findIndex((s) => s.beat === step.beat);
+      Object.assign(this, { bpm, pattern, sound, index: Math.max(0, at) });
+      step = pattern.steps[this.index];
+    }
+
+    if (step.beat >= 0) {
+      this.port.postMessage({
+        run: this.run,
+        frame,
+        beat: step.beat,
+        beats: this.pattern.beats,
+        figure: this.pattern.figure,
+        unit: step.unit,
+        span: step.span,
+        framesPerBeat: step.span * this.framesPerUnit(),
+      });
+    }
+    if (step.level > 0) {
+      this.age = 0;
+      this.level = step.level;
+    }
+
+    this.index = (this.index + 1) % this.pattern.steps.length;
+    const to = this.pattern.steps[this.index].at + (this.index === 0 ? this.pattern.length : 0);
+    this.next += (to - step.at) * this.framesPerUnit();
   }
 
   process(_inputs, outputs) {
@@ -39,27 +119,21 @@ class Click extends AudioWorkletProcessor {
     const length = channels[0].length;
     for (let i = 0; i < length; i++) {
       const frame = currentFrame + i;
-      if (this.running && frame >= this.next) {
-        const framesPerBeat = this.framesPerBeat();
-        if (this.index >= this.beats) this.index = 0;
-        this.port.postMessage({ run: this.run, frame, beat: this.index, beats: this.beats, framesPerBeat });
-        this.age = 0;
-        this.accent = this.index === 0;
-        this.next += framesPerBeat;
-        this.index = (this.index + 1) % this.beats;
-      }
+      // 1e-6: Gleitkommareste dürfen den Schlag nicht um ein Sample verschieben.
+      if (this.running && frame >= this.next - 1e-6) this.step(frame);
 
       let sample = 0;
-      const seconds = this.age / sampleRate;
-      if (seconds < 0.05) {
-        // Kurzer Holzblock: zwei Teiltöne, schnell verklingend. Die Eins klingt höher.
-        const pitch = this.accent ? 1760 : 1175;
-        const envelope = Math.min(1, this.age / 24) * Math.exp(-seconds / 0.009);
-        sample =
-          (Math.sin(2 * Math.PI * pitch * seconds) + 0.35 * Math.sin(2 * Math.PI * pitch * 2.76 * seconds)) *
-          envelope *
-          (this.accent ? 0.7 : 0.5);
-        this.age++;
+      if (this.age !== Infinity) {
+        const sound = SOUNDS[this.sound] || SOUNDS.holz;
+        const t = this.age / sampleRate;
+        if (t < sound.length) {
+          this.seed = (this.seed * 16807) % 2147483647;
+          const noise = this.seed / 1073741823 - 1;
+          sample = sound.wave(t, this.level === 3, noise) * Math.min(1, this.age / 24) * GAINS[this.level];
+          this.age++;
+        } else {
+          this.age = Infinity;
+        }
       }
       for (const channel of channels) channel[i] = sample;
     }

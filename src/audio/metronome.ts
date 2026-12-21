@@ -1,4 +1,13 @@
+import type { Pattern } from '../takt/meters';
 import { positionAt, type BeatEvent, type Position } from '../takt/timeline';
+
+export type Sound = 'holz' | 'rand' | 'hell' | 'piep' | 'stumm';
+
+export interface Beat {
+  bpm: number;
+  pattern: Pattern;
+  sound: Sound;
+}
 
 /** Die einzige Stelle, die Web Audio für den Takt anfasst. */
 export class Metronome {
@@ -30,7 +39,7 @@ export class Metronome {
   }
 
   /** Muss aus einem Antippen heraus aufgerufen werden, sonst bleibt der Ton gesperrt. */
-  async start(bpm: number, beats: number) {
+  async start(beat: Beat) {
     const run = ++this.run;
     this.setup ??= this.init().catch((error) => {
       this.setup = null;
@@ -40,11 +49,11 @@ export class Metronome {
     await this.ctx!.resume();
     if (run !== this.run) return; // inzwischen schon wieder gestoppt
     this.events = [];
-    this.node!.port.postMessage({ type: 'start', bpm, beats, run });
+    this.node!.port.postMessage({ type: 'start', ...beat, run });
   }
 
-  set(bpm: number, beats: number) {
-    this.node?.port.postMessage({ type: 'set', bpm, beats });
+  set(beat: Beat) {
+    this.node?.port.postMessage({ type: 'set', ...beat });
   }
 
   stop() {

@@ -1,5 +1,5 @@
-export const MIN_BPM = 30;
-export const MAX_BPM = 240;
+export const MIN_BPM = 20;
+export const MAX_BPM = 300;
 
 export const clampBpm = (bpm: number) => Math.min(MAX_BPM, Math.max(MIN_BPM, Math.round(bpm)));
 

@@ -1,22 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Metronome } from '../audio/metronome';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Metronome, type Beat, type Sound } from '../audio/metronome';
+import { loadSettings, saveSettings } from '../settings';
 import { Amsel } from './Amsel';
+import { buildPattern, DEFAULT_METER, defaultLevels, meterById, METERS, unitCount, type Level } from './meters';
 import { clampBpm, tapTempo, tempoTerm } from './tempo';
 
 const metronome = new Metronome();
-const METERS = [2, 3, 4];
 
-function stored(): { bpm: number; beats: number } {
-  try {
-    const value = JSON.parse(localStorage.getItem('takt') ?? '{}');
-    return {
-      bpm: typeof value.bpm === 'number' ? clampBpm(value.bpm) : 92,
-      beats: METERS.includes(value.beats) ? value.beats : 4,
-    };
-  } catch {
-    return { bpm: 92, beats: 4 };
-  }
-}
+const SOUNDS: { id: Sound; label: string }[] = [
+  { id: 'holz', label: 'Holz' },
+  { id: 'rand', label: 'Rand' },
+  { id: 'hell', label: 'Hell' },
+  { id: 'piep', label: 'Piep' },
+  { id: 'stumm', label: 'Stumm' },
+];
+const SUBDIVISIONS = [
+  { value: 0, label: 'wie Takt' },
+  { value: 2, label: 'in 2' },
+  { value: 3, label: 'in 3' },
+  { value: 4, label: 'in 4' },
+];
+const LEVEL_NAMES = ['stumm', 'leise', 'normal', 'betont'];
+
+const DEFAULTS = {
+  bpm: 92,
+  meter: DEFAULT_METER,
+  levels: {} as Record<string, Level[]>,
+  subdivision: 0,
+  swing: 50,
+  sound: 'holz' as Sound,
+  haptic: false,
+};
 
 /** Antippen ändert um eins, Halten läuft weiter. */
 function useHoldRepeat(step: () => void) {
@@ -69,17 +83,27 @@ function useWakeLock(active: boolean) {
   }, [active]);
 }
 
-export function TaktScreen() {
-  const [{ bpm, beats }, setSettings] = useState(stored);
+export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: number) => void }) {
+  const [settings, setSettings] = useState(() => loadSettings('takt', DEFAULTS));
   const [running, setRunning] = useState(false);
-  const [beat, setBeat] = useState(-1);
+  const [unit, setUnit] = useState(-1);
   const [failed, setFailed] = useState(false);
+  const [drawer, setDrawer] = useState<'meter' | 'sound' | null>(null);
   const taps = useRef<number[]>([]);
 
-  useEffect(() => {
-    localStorage.setItem('takt', JSON.stringify({ bpm, beats }));
-    metronome.set(bpm, beats);
-  }, [bpm, beats]);
+  const bpm = clampBpm(settings.bpm);
+  const meter = meterById(settings.meter);
+  const count = unitCount(meter);
+  const levels = settings.levels[meter.id]?.length === count ? settings.levels[meter.id] : defaultLevels(meter);
+  const change = (part: Partial<typeof DEFAULTS>) => setSettings((s) => ({ ...s, ...part }));
+
+  const beat: Beat = useMemo(
+    () => ({ bpm, pattern: buildPattern(meter, levels, settings.subdivision, settings.subdivision === 2 ? settings.swing : 50), sound: settings.sound }),
+    [bpm, meter, levels.join(), settings.subdivision, settings.swing, settings.sound],
+  );
+
+  useEffect(() => saveSettings('takt', settings), [settings]);
+  useEffect(() => metronome.set(beat), [beat]);
 
   useEffect(() => {
     metronome.onInterrupted = () => setRunning(false);
@@ -87,6 +111,14 @@ export function TaktScreen() {
   }, []);
 
   useWakeLock(running);
+  useEffect(() => onRunning?.(running, bpm), [running, bpm]);
+
+  // Vibrieren im Takt, passend zur Betonung.
+  useEffect(() => {
+    if (!running || !settings.haptic || unit < 0 || !navigator.vibrate) return;
+    const length = [0, 10, 18, 35][levels[unit] ?? 0];
+    if (length) navigator.vibrate(length);
+  }, [unit]);
 
   const getPosition = useCallback(() => metronome.position(), []);
   const setBpm = (next: (old: number) => number) => setSettings((s) => ({ ...s, bpm: clampBpm(next(s.bpm)) }));
@@ -99,6 +131,7 @@ export function TaktScreen() {
   };
 
   const toggle = async () => {
+    setDrawer(null);
     if (running) {
       metronome.stop();
       setRunning(false);
@@ -107,7 +140,7 @@ export function TaktScreen() {
     setFailed(false);
     setRunning(true);
     try {
-      await metronome.start(bpm, beats);
+      await metronome.start(beat);
     } catch (error) {
       console.error(error);
       setRunning(false);
@@ -115,13 +148,26 @@ export function TaktScreen() {
     }
   };
 
+  const cycleLevel = (index: number) => {
+    const next = [...levels];
+    next[index] = ((next[index] + 3) % 4) as Level;
+    change({ levels: { ...settings.levels, [meter.id]: next } });
+  };
+
+  const groupStarts = new Set(meter.beats.map((_, i) => meter.beats.slice(0, i).reduce((a, b) => a + b, 0)));
+  const grouped = meter.beats.some((n) => n > 1);
+  // Womit das Tempo zählt: Viertel, Achtel oder punktierte Viertel.
+  const noteValue = meter.sub === 3 ? '♩.' : meter.bottom === 8 ? '♪' : '♩';
+
   const remark = failed
     ? 'Der Ton ließ sich nicht starten. Lade die App neu.'
     : !running
       ? 'Die Amsel wartet auf dich.'
-      : bpm > 150
-        ? 'Die Amsel kommt ins Schwitzen.'
-        : 'Sie zählt mit.';
+      : settings.sound === 'stumm'
+        ? 'Sie zählt ganz leise. Schau ihr zu.'
+        : bpm > 150
+          ? 'Die Amsel kommt ins Schwitzen.'
+          : 'Sie zählt mit.';
 
   return (
     <div className="takt">
@@ -132,22 +178,30 @@ export function TaktScreen() {
         </div>
         <button
           className="meter"
-          onClick={() => setSettings((s) => ({ ...s, beats: METERS[(METERS.indexOf(s.beats) + 1) % METERS.length] }))}
-          aria-label={`Taktart ${beats} Viertel, antippen zum Wechseln`}
+          onClick={() => setDrawer(drawer === 'meter' ? null : 'meter')}
+          aria-expanded={drawer === 'meter'}
+          aria-label={`Taktart ${meter.id}, antippen zum Wählen`}
         >
-          <span>{beats}</span>
-          <span>4</span>
+          <span>{meter.top}</span>
+          <span>{meter.bottom}</span>
+          {meter.note && <small>{meter.note}</small>}
         </button>
       </header>
 
-      <div className="scene">
-        <Amsel running={running} getPosition={getPosition} onBeat={setBeat} />
+      <div className="scene" onPointerDown={() => setDrawer(null)}>
+        <Amsel running={running} getPosition={getPosition} onUnit={setUnit} />
       </div>
 
-      <ol className="beats" aria-hidden="true">
-        {Array.from({ length: beats }, (_, i) => (
-          <li key={i} className={running && beat === i ? 'on' : undefined}>
-            {i + 1}
+      <ol className={count > 8 ? 'beats many' : count > 5 ? 'beats several' : 'beats'}>
+        {levels.map((level, i) => (
+          <li key={i} className={grouped && i > 0 && groupStarts.has(i) ? 'group' : undefined}>
+            <button
+              className={`level-${level}${running && unit === i ? ' on' : ''}`}
+              onClick={() => cycleLevel(i)}
+              aria-label={`Zählzeit ${i + 1}: ${LEVEL_NAMES[level]}, antippen zum Ändern`}
+            >
+              {i + 1}
+            </button>
           </li>
         ))}
       </ol>
@@ -159,16 +213,86 @@ export function TaktScreen() {
           </button>
           <button className="bpm" onPointerDown={tap} onClick={(e) => e.detail === 0 && tap()} aria-label={`${bpm} Schläge pro Minute, antippen um das Tempo vorzugeben`}>
             <strong>{bpm}</strong>
-            <span>{tempoTerm(bpm)} · antippen</span>
+            <span>
+              {noteValue} · {tempoTerm(bpm)} · antippen
+            </span>
           </button>
           <button className="step plus" aria-label="Schneller" {...faster}>
             +
           </button>
         </div>
-        <button className="go" onClick={toggle}>
-          {running ? 'Abwinken' : 'Einsatz'}
-        </button>
+        <div className="actions">
+          <button className="go" onClick={toggle}>
+            {running ? 'Abwinken' : 'Einsatz'}
+          </button>
+          <button className="more" onClick={() => setDrawer(drawer === 'sound' ? null : 'sound')} aria-expanded={drawer === 'sound'}>
+            Klang
+          </button>
+        </div>
       </div>
+
+      {drawer && (
+        <div className="drawer" role="dialog" aria-label={drawer === 'meter' ? 'Taktart wählen' : 'Klang und Unterteilung'}>
+          <div className="drawer-head">
+            <h2>{drawer === 'meter' ? 'Taktart' : 'Klang'}</h2>
+            <button className="close" onClick={() => setDrawer(null)}>
+              Fertig
+            </button>
+          </div>
+
+          {drawer === 'meter' ? (
+            <div className="meters">
+              {METERS.map((m) => (
+                <button
+                  key={m.id}
+                  aria-pressed={m.id === meter.id}
+                  onClick={() => {
+                    change({ meter: m.id });
+                    setDrawer(null);
+                  }}
+                >
+                  <strong>
+                    {m.top}/{m.bottom}
+                  </strong>
+                  {m.note && <small>{m.note}</small>}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <>
+              <div className="choices" role="group" aria-label="Klang">
+                {SOUNDS.map((s) => (
+                  <button key={s.id} aria-pressed={settings.sound === s.id} onClick={() => change({ sound: s.id })}>
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <h3>Unterteilung</h3>
+              <div className="choices" role="group" aria-label="Unterteilung">
+                {SUBDIVISIONS.map((s) => (
+                  <button key={s.value} aria-pressed={settings.subdivision === s.value} onClick={() => change({ subdivision: s.value })}>
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              {settings.subdivision === 2 && (
+                <label className="slider">
+                  <span>Swing {settings.swing > 50 ? `${settings.swing} %` : 'aus'}</span>
+                  <input type="range" min={50} max={75} value={settings.swing} onChange={(e) => change({ swing: Number(e.target.value) })} />
+                </label>
+              )}
+              <div className="choices">
+                {'vibrate' in navigator && (
+                  <button aria-pressed={settings.haptic} onClick={() => change({ haptic: !settings.haptic })}>
+                    Vibrieren
+                  </button>
+                )}
+                <button onClick={() => change({ levels: { ...settings.levels, [meter.id]: defaultLevels(meter) } })}>Betonung zurücksetzen</button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
