@@ -39,6 +39,28 @@ export function credit(
 }
 
 const KEY = 'heft';
+const INSTRUMENTS: Instrument[] = ['trompete', 'gitarre', 'andere'];
+const SOURCES: Source[] = ['takt', 'tuner', 'studio', 'hand'];
+
+/** Einträge aus einer Sicherung dazunehmen. Fremdes wird geprüft, Vorhandenes bleibt. */
+export function mergeEntries(current: Entry[], incoming: unknown): Entry[] {
+  const known = new Set(current.map((e) => e.id));
+  const added: Entry[] = [];
+  for (const e of Array.isArray(incoming) ? incoming.slice(0, 100_000) : []) {
+    const fine =
+      typeof e?.id === 'string' &&
+      !known.has(e.id) &&
+      [e.startedAt, e.endedAt, e.seconds].every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0) &&
+      e.seconds <= 86_400 &&
+      INSTRUMENTS.includes(e.instrument) &&
+      SOURCES.includes(e.source);
+    if (!fine) continue;
+    known.add(e.id);
+    const { id, startedAt, endedAt, seconds, instrument, source } = e as Entry;
+    added.push({ id, startedAt, endedAt, seconds, instrument, source, note: typeof e.note === 'string' ? e.note.slice(0, 120) : undefined });
+  }
+  return [...current, ...added];
+}
 
 export function readEntries(): Entry[] {
   try {

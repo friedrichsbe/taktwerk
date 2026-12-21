@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { unpackProject } from './bundle';
+import { mergeEntries, readEntries, writeEntries } from '../heft/practice';
+import { unpackAll, unpackProject } from './bundle';
+import { exportEverything } from './export';
 import { InstrumentIcon } from './InstrumentIcon';
 import { activeTake, duration, newProject, TEMPLATES, type Project } from './model';
 import { ProjectScreen } from './ProjectScreen';
 import { collectGarbage, keepStorage, listProjects, removeProject, saveAudio, saveProject } from './store';
 import { formatTime } from './transport';
+
+const megabytes = (bytes: number) => `${Math.max(0.1, bytes / 1e6).toFixed(1).replace('.', ',')} MB`;
 
 // Nur einmal je App-Start: Danach darf nichts mehr gelöscht werden, was „Rückgängig“ noch braucht.
 let cleaned: Promise<void> | null = null;
@@ -14,9 +18,17 @@ export function StudioScreen({ active }: { active: boolean }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [deleted, setDeleted] = useState<Project | null>(null);
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [used, setUsed] = useState<number | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
   const reload = () => listProjects().then(setProjects);
+  const size = projects?.flatMap((p) => p.tracks.flatMap((t) => t.takes)).reduce((sum, take) => sum + take.frames * 2, 0) ?? 0;
+
+  useEffect(() => {
+    navigator.storage?.estimate?.().then((e) => setUsed(e.usage ?? null), () => {});
+  }, [projects]);
 
   useEffect(() => {
     cleaned ??= collectGarbage().catch((e) => console.warn('Aufräumen fehlgeschlagen', e));
@@ -42,17 +54,58 @@ export function StudioScreen({ active }: { active: boolean }) {
 
   const create = (template: (typeof TEMPLATES)[number]) => add(newProject(`Stück ${(projects?.length ?? 0) + 1}`, template));
 
+  const keepAudio = async (audio: ReturnType<typeof unpackProject>['audio']) => {
+    await cleaned; // sonst könnte das Aufräumen den neuen Ton gleich wieder mitnehmen
+    for (const [id, data] of audio) await saveAudio(id, data);
+  };
+
   const importFile = async (file: File) => {
     setError('');
+    setNotice('');
+    setBusy(true);
     try {
-      const { project, audio } = unpackProject(new Uint8Array(await file.arrayBuffer()));
-      await cleaned; // sonst könnte das Aufräumen den neuen Ton gleich wieder mitnehmen
-      for (const [id, data] of audio) await saveAudio(id, data);
-      await add(project);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const everything = unpackAll(bytes);
+      if (!everything) {
+        // Ein einzelnes Stück wird immer als neues angelegt.
+        const { project, audio } = unpackProject(bytes);
+        await keepAudio(audio);
+        await add(project);
+      } else {
+        const present = new Set((await listProjects()).map((p) => p.id));
+        let restored = 0;
+        for (const bundle of everything.bundles) {
+          const { project, audio, originalId } = unpackProject(bundle);
+          // Was noch da ist, bleibt unangetastet.
+          if (originalId && present.has(originalId)) continue;
+          await keepAudio(audio);
+          await saveProject({ ...project, id: originalId ?? project.id });
+          restored++;
+        }
+        writeEntries(mergeEntries(readEntries(), everything.practice));
+        keepStorage();
+        await reload();
+        const kept = everything.bundles.length - restored;
+        setNotice(`Zurückgeholt: ${restored} ${restored === 1 ? 'Stück' : 'Stücke'} und das Übungsheft.${kept ? ` Schon da: ${kept}.` : ''}`);
+      }
     } catch (e) {
       console.error(e);
       setError(e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'Die Datei ließ sich nicht lesen.');
     }
+    setBusy(false);
+  };
+
+  const backup = async () => {
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      await exportEverything(projects ?? []);
+    } catch (e) {
+      console.error(e);
+      setError('Die Sicherung ist fehlgeschlagen.');
+    }
+    setBusy(false);
   };
 
   const remove = async (project: Project) => {
@@ -90,6 +143,11 @@ export function StudioScreen({ active }: { active: boolean }) {
               {error}
             </p>
           )}
+          {notice && (
+            <p className="banner" role="status">
+              {notice}
+            </p>
+          )}
 
           <ol className="programme">
             {projects?.map((project) => {
@@ -119,7 +177,12 @@ export function StudioScreen({ active }: { active: boolean }) {
                 {template.label}
               </button>
             ))}
-            <button className="import" onClick={() => picker.current!.click()}>
+            <h2>Sichern</h2>
+            <p>Alles liegt nur auf diesem Gerät{used !== null && ` (belegt: ${megabytes(used)})`}. Eine Sicherung hebst du am besten woanders auf.</p>
+            <button className="import" onClick={backup} disabled={busy || !projects}>
+              {busy ? 'Einen Moment …' : `Alles sichern · etwa ${megabytes(size)}`}
+            </button>
+            <button className="import" onClick={() => picker.current!.click()} disabled={busy}>
               Sicherung öffnen …
             </button>
             <input

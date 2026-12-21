@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, test } from 'vitest';
-import { packProject, unpackProject } from './bundle';
+import { mergeEntries, type Entry } from '../heft/practice';
+import { packAll, packProject, unpackAll, unpackProject } from './bundle';
 import { makeChirp, measureLatency } from './latency';
 import { audibleTracks, duration, mixdown, newProject, panGains, peaksOf, resample, takeStart, toInt16, type Take } from './model';
 import { formatTime, positionAtTime } from './transport';
@@ -98,11 +99,30 @@ describe('WAV und Sicherung', () => {
     const back = unpackProject(packProject(project, audio));
     expect(back.project).toMatchObject({ title: 'Herbstlied', bpm: 112, meter: '6/8 in 2' });
     expect(back.project.id).not.toBe(project.id);
+    expect(back.originalId).toBe(project.id);
     const track = back.project.tracks[1];
     expect(track.takes).toHaveLength(2);
     expect(track.activeTake).toBe(track.takes[0].id);
     expect(track.takes[0].nudgeMs).toBe(12);
     expect([...back.audio.get(track.takes[1].id)!.samples]).toEqual([5, 6, 7]);
+  });
+
+  test('Gesamtsicherung bringt alle Stücke und das Heft zurück', () => {
+    const entry: Entry = { id: 'h', startedAt: 1, endedAt: 2, seconds: 60, instrument: 'gitarre', source: 'hand' };
+    const bundles = ['Eins', 'Zwei'].map((name) => ({ name, bytes: packProject(newProject(name), new Map()) }));
+    const back = unpackAll(packAll(bundles, [entry]))!;
+    expect(back.bundles.map((b) => unpackProject(b).project.title)).toEqual(['Eins', 'Zwei']);
+    expect(mergeEntries([], back.practice)).toEqual([entry]);
+    // Eine einzelne Sicherung ist keine Gesamtsicherung.
+    expect(unpackAll(bundles[0].bytes)).toBeNull();
+    expect(unpackAll(zipSync({ 'a.txt': strToU8('x') }))).toBeNull();
+  });
+
+  test('nimmt aus fremden Heften nur Sauberes und nichts doppelt', () => {
+    const good: Entry = { id: 'a', startedAt: 1, endedAt: 2, seconds: 60, instrument: 'trompete', source: 'takt' };
+    const bad = [good, { ...good, id: 'b', seconds: -1 }, { ...good, id: 'c', instrument: 'tuba' }, { ...good, id: 'd', startedAt: 'x' }, null];
+    expect(mergeEntries([good], bad)).toEqual([good]);
+    expect(mergeEntries([], 'unsinn')).toEqual([]);
   });
 
   test('weist fremde und kaputte Dateien ab und begrenzt Unsinn', () => {

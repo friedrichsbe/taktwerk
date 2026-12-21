@@ -12,6 +12,7 @@ export interface Audio {
 }
 
 const FORMAT = 'taktwerk-bundle';
+const SUFFIX = '.taktwerk.zip';
 const MAX_BYTES = 600 * 1024 * 1024;
 
 export function packProject(project: Project, audio: Map<string, Audio>): Uint8Array {
@@ -34,7 +35,7 @@ const number = (value: unknown, fallback: number, min: number, max: number) =>
  * Liest eine Sicherung. Alles aus der Datei wird geprüft und bekommt neue Kennungen,
  * damit sie nie ein vorhandenes Stück überschreibt.
  */
-export function unpackProject(bytes: Uint8Array): { project: Project; audio: Map<string, Audio> } {
+export function unpackProject(bytes: Uint8Array): { project: Project; audio: Map<string, Audio>; originalId: string | null } {
   let total = 0;
   const files = unzipSync(bytes, {
     filter: (file) => {
@@ -97,5 +98,36 @@ export function unpackProject(bytes: Uint8Array): { project: Project; audio: Map
     updatedAt: Date.now(),
     tracks,
   };
-  return { project, audio };
+  const originalId = typeof raw.id === 'string' && /^[0-9a-f-]{36}$/i.test(raw.id) ? raw.id : null;
+  return { project, audio, originalId };
+}
+
+/** Alles auf einmal: jedes Stück als eigene Sicherung, dazu das Übungsheft. */
+export function packAll(bundles: { name: string; bytes: Uint8Array }[], practice: unknown): Uint8Array {
+  const files: Zippable = { 'heft.json': strToU8(JSON.stringify(practice)) };
+  bundles.forEach(({ name, bytes }, i) => (files[`${String(i + 1).padStart(2, '0')} ${name}${SUFFIX}`] = [bytes, { level: 0 }]));
+  return zipSync(files);
+}
+
+/** Ist es eine Gesamtsicherung? Dann ihre Stücke und das Heft, sonst `null`. */
+export function unpackAll(bytes: Uint8Array): { bundles: Uint8Array[]; practice: unknown } | null {
+  let total = 0;
+  let single = false;
+  const files = unzipSync(bytes, {
+    filter: (file) => {
+      if (file.name === 'manifest.json') single = true;
+      const wanted = file.name === 'heft.json' || file.name.endsWith(SUFFIX);
+      if (wanted) total += file.originalSize;
+      if (total > MAX_BYTES) throw new Error('Die Sicherung ist zu groß.');
+      return wanted;
+    },
+  });
+  if (single || (!files['heft.json'] && Object.keys(files).length === 0)) return null;
+  return {
+    bundles: Object.keys(files)
+      .filter((name) => name.endsWith(SUFFIX))
+      .sort()
+      .map((name) => files[name]),
+    practice: files['heft.json'] ? JSON.parse(strFromU8(files['heft.json'])) : [],
+  };
 }

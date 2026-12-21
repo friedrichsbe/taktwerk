@@ -2,7 +2,8 @@
 
 import { zipSync, type Zippable } from 'fflate';
 import { safeFileName, saveFile } from '../share';
-import { packProject, type Audio } from './bundle';
+import { readEntries } from '../heft/practice';
+import { packAll, packProject, type Audio } from './bundle';
 import { activeTake, audibleTracks, duration, mixdown, resample, takeStart, type Project, type Track, type Voice } from './model';
 import { loadAudio } from './store';
 import { encodeWav } from './wav';
@@ -67,10 +68,22 @@ export async function exportStems(project: Project) {
   await saveFile(`${safeFileName(project.title)} Stimmen.zip`, zipSync(files), 'application/zip');
 }
 
-export async function exportBackup(project: Project) {
+async function bundle(project: Project) {
   const audio = new Map<string, Audio>();
   for (const track of project.tracks) {
     for (const take of track.takes) audio.set(take.id, await load(take.id));
   }
-  await saveFile(`${safeFileName(project.title)}.taktwerk.zip`, packProject(project, audio), 'application/zip');
+  return packProject(project, audio);
+}
+
+export async function exportBackup(project: Project) {
+  await saveFile(`${safeFileName(project.title)}.taktwerk.zip`, await bundle(project), 'application/zip');
+}
+
+/** Alle Stücke und das Heft in einer Datei, für einen neuen oder verlorenen Apparat. */
+export async function exportEverything(projects: Project[]) {
+  const bundles: { name: string; bytes: Uint8Array }[] = [];
+  for (const project of projects) bundles.push({ name: safeFileName(project.title), bytes: await bundle(project) });
+  const date = new Date().toISOString().slice(0, 10);
+  await saveFile(`Taktwerk Sicherung ${date}.zip`, packAll(bundles, readEntries()), 'application/zip');
 }
