@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Metronome, type Beat, type Sound } from '../audio/metronome';
+import { currentInstrument, sitWhile } from '../heft/practice';
 import { loadSettings, saveSettings } from '../settings';
 import { Amsel } from './Amsel';
 import { buildPattern, DEFAULT_METER, defaultLevels, meterById, METERS, unitCount, type Level } from './meters';
@@ -120,6 +121,7 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
   }, []);
 
   useWakeLock(running);
+  useEffect(() => (running ? sitWhile(currentInstrument(), 'takt') : undefined), [running]);
   useEffect(() => onRunning?.(running, bpm), [running, bpm]);
 
   // Vibrieren im Takt, passend zur Betonung.

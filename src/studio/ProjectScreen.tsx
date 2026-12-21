@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { microphoneProblem } from '../audio/mic';
 import type { Sound } from '../audio/metronome';
 import { Drawer } from '../Drawer';
+import { addPractice } from '../heft/practice';
 import { loadSettings, saveSettings } from '../settings';
 import { Amsel } from '../takt/Amsel';
 import { meterById, METERS } from '../takt/meters';
@@ -118,6 +119,8 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
         return;
       }
       change((p) => ({ ...p, tracks: p.tracks.map((t) => (t.id === trackId ? { ...t, takes: [...t.takes, take], activeTake: take.id } : t)) }));
+      const instrument = live.current.project.tracks.find((t) => t.id === trackId)?.instrument;
+      if (instrument) addPractice(instrument, 'studio', take.frames / take.sampleRate, 5);
     },
     [change],
   );

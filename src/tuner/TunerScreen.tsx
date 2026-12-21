@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { chooseInstrument, Sitting } from '../heft/practice';
 import { microphoneProblem } from '../audio/mic';
 import { loadSettings, saveSettings } from '../settings';
 import { startDrone } from './drone';
@@ -47,6 +48,16 @@ export function TunerScreen() {
   const change = (part: Partial<typeof DEFAULTS>) => setSettings((s) => ({ ...s, ...part }));
 
   useEffect(() => saveSettings('tuner', settings), [settings]);
+
+  // Übezeit: zählt, solange Töne kommen. Pausen bis zu einer Minute gehören dazu.
+  const sitting = useRef<Sitting | null>(null);
+  useEffect(() => {
+    sitting.current = new Sitting(guitar ? 'gitarre' : 'trompete', 'tuner', 60_000);
+    return () => sitting.current?.flush();
+  }, [guitar]);
+  useEffect(() => {
+    if (reading.hz !== null) sitting.current?.ping();
+  }, [reading]);
 
   useEffect(() => {
     const update = () => setVisible(document.visibilityState === 'visible');
@@ -178,6 +189,7 @@ export function TunerScreen() {
             aria-pressed={p.id === profile.id}
             onClick={() => {
               change({ profile: p.id });
+              chooseInstrument(p.id === 'gitarre' ? 'gitarre' : 'trompete');
               setLocked(null);
               stopDrone();
               history.current = [];
