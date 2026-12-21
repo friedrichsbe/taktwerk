@@ -15,8 +15,11 @@
   "dependencies": {
     "@capacitor/android": "^9.2.0",
     "@capacitor/core": "^9.2.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.3",
     "@fontsource/karla": "^5.3.1",
     "@fontsource/young-serif": "^5.3.1",
+    "fflate": "^0.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

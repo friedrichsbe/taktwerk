@@ -107,7 +107,16 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
 
   useEffect(() => {
     metronome.onInterrupted = () => setRunning(false);
-    return () => metronome.stop();
+    // Nimmt das Studio auf oder spielt ab, hat der Takt hier zu schweigen.
+    const silence = () => {
+      metronome.stop();
+      setRunning(false);
+    };
+    window.addEventListener('taktwerk:silence', silence);
+    return () => {
+      window.removeEventListener('taktwerk:silence', silence);
+      metronome.stop();
+    };
   }, []);
 
   useWakeLock(running);

@@ -56,7 +56,9 @@ class Click extends AudioWorkletProcessor {
         // Ein stiller Auftakt vor der ersten Eins, so lang wie der letzte Schlag des Takts.
         const last = [...this.pattern.steps].reverse().find((s) => s.beat >= 0);
         const lead = last.span * this.framesPerUnit();
-        this.next = currentFrame + lead; // mit Nachkommastellen, sonst summiert sich Rundung auf
+        // Das Studio gibt den Frame der ersten Eins vor, damit Klick und Spuren zusammenliegen.
+        this.next = data.at ?? currentFrame + lead; // mit Nachkommastellen, sonst summiert sich Rundung auf
+        this.until = data.until ?? Infinity;
         this.port.postMessage({
           run: this.run,
           frame: currentFrame,
@@ -120,7 +122,10 @@ class Click extends AudioWorkletProcessor {
     for (let i = 0; i < length; i++) {
       const frame = currentFrame + i;
       // 1e-6: Gleitkommareste dürfen den Schlag nicht um ein Sample verschieben.
-      if (this.running && frame >= this.next - 1e-6) this.step(frame);
+      if (this.running && frame >= this.next - 1e-6) {
+        if (frame >= this.until - 1e-6) this.running = false;
+        else this.step(frame);
+      }
 
       let sample = 0;
       if (this.age !== Infinity) {

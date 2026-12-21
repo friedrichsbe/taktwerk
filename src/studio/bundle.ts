@@ -1,0 +1,101 @@
+// Das Sicherungsformat: eine ZIP mit der Beschreibung des Stücks und jedem Take als WAV.
+
+import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { meterById } from '../takt/meters';
+import { clampBpm } from '../takt/tempo';
+import { newId, type Project, type Take, type Track } from './model';
+import { decodeWav, encodeWav } from './wav';
+
+export interface Audio {
+  samples: Int16Array;
+  sampleRate: number;
+}
+
+const FORMAT = 'taktwerk-bundle';
+const MAX_BYTES = 600 * 1024 * 1024;
+
+export function packProject(project: Project, audio: Map<string, Audio>): Uint8Array {
+  const files: Zippable = {
+    'manifest.json': strToU8(JSON.stringify({ format: FORMAT, schemaVersion: '1.0.0', exportedAt: new Date().toISOString() })),
+    'project.json': strToU8(JSON.stringify(project)),
+  };
+  for (const [id, { samples, sampleRate }] of audio) {
+    // Audio lässt sich kaum komprimieren, also gar nicht erst versuchen.
+    files[`audio/${id}.wav`] = [encodeWav([samples], sampleRate), { level: 0 }];
+  }
+  return zipSync(files);
+}
+
+const text = (value: unknown, fallback: string) => (typeof value === 'string' && value.trim() ? value.slice(0, 80) : fallback);
+const number = (value: unknown, fallback: number, min: number, max: number) =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+
+/**
+ * Liest eine Sicherung. Alles aus der Datei wird geprüft und bekommt neue Kennungen,
+ * damit sie nie ein vorhandenes Stück überschreibt.
+ */
+export function unpackProject(bytes: Uint8Array): { project: Project; audio: Map<string, Audio> } {
+  let total = 0;
+  const files = unzipSync(bytes, {
+    filter: (file) => {
+      total += file.originalSize;
+      if (total > MAX_BYTES) throw new Error('Die Sicherung ist zu groß.');
+      return true;
+    },
+  });
+  if (!files['manifest.json'] || !files['project.json']) throw new Error('Das ist keine Taktwerk-Sicherung.');
+  const manifest = JSON.parse(strFromU8(files['manifest.json']));
+  if (manifest?.format !== FORMAT || !String(manifest.schemaVersion).startsWith('1.')) {
+    throw new Error('Diese Sicherung stammt aus einer anderen Version.');
+  }
+  const raw = JSON.parse(strFromU8(files['project.json']));
+  if (!raw || !Array.isArray(raw.tracks) || raw.tracks.length > 64) throw new Error('Die Sicherung ist beschädigt.');
+
+  const audio = new Map<string, Audio>();
+  const tracks: Track[] = raw.tracks.map((track: any, index: number): Track => {
+    let active: string | null = null;
+    const takes: Take[] = [];
+    for (const take of Array.isArray(track?.takes) ? track.takes : []) {
+      const file = files[`audio/${take?.id}.wav`];
+      if (!file) continue;
+      const decoded = decodeWav(file);
+      const id = newId();
+      audio.set(id, decoded);
+      if (take.id === track.activeTake) active = id;
+      takes.push({
+        id,
+        createdAt: number(take.createdAt, Date.now(), 0, 1e14),
+        sampleRate: decoded.sampleRate,
+        frames: decoded.samples.length,
+        start: number(take.start, 0, 0, 36000),
+        nudgeMs: number(take.nudgeMs, 0, -2000, 2000),
+        peaks: Array.isArray(take.peaks) ? take.peaks.slice(0, 2000).map((p: unknown) => number(p, 0, 0, 1)) : [],
+      });
+    }
+    return {
+      id: newId(),
+      name: text(track?.name, `Stimme ${index + 1}`),
+      instrument: ['trompete', 'gitarre'].includes(track?.instrument) ? track.instrument : 'andere',
+      volume: number(track?.volume, 1, 0, 1.5),
+      pan: number(track?.pan, 0, -1, 1),
+      mute: track?.mute === true,
+      solo: track?.solo === true,
+      takes,
+      activeTake: active ?? takes.at(-1)?.id ?? null,
+    };
+  });
+
+  const project: Project = {
+    id: newId(),
+    title: text(raw.title, 'Ohne Titel'),
+    bpm: clampBpm(number(raw.bpm, 92, 20, 300)),
+    meter: meterById(String(raw.meter)).id,
+    countInBars: Math.round(number(raw.countInBars, 1, 0, 2)),
+    click: ['aus', 'immer'].includes(raw.click) ? raw.click : 'vorzaehler',
+    note: typeof raw.note === 'string' ? raw.note.slice(0, 2000) : '',
+    createdAt: number(raw.createdAt, Date.now(), 0, 1e14),
+    updatedAt: Date.now(),
+    tracks,
+  };
+  return { project, audio };
+}

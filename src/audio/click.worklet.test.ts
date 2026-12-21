@@ -111,6 +111,13 @@ describe('Click-Worklet', () => {
     }
   });
 
+  test('beginnt und endet für das Studio auf vorgegebenen Frames', () => {
+    scope.currentFrame = 0;
+    const processor = new Click();
+    processor.port.onmessage({ data: { type: 'start', bpm: 120, pattern: pattern('4/4'), sound: 'holz', run: 1, at: 1000, until: 97000 } });
+    near(onsets(render(processor, 3)), [1000, 25000, 49000, 73000]);
+  });
+
   test('schweigt nach Stopp', () => {
     const processor = start(120);
     render(processor, 1);
