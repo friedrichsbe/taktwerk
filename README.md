@@ -1,6 +1,20 @@
 # Taktwerk (Arbeitstitel)
 
-Takt mit dirigierender Amsel. Ohne Netz, ohne Konto.
+Begleiter für Trompete und Gitarre. Ohne Netz, ohne Konto: Alles bleibt auf dem Gerät.
+
+## Was drin ist
+
+- **Takt:** Metronom auf der Audio-Uhr mit einer Amsel, die dirigiert. 20 bis 300 Schläge, 14 Taktarten
+  samt 5/4 und 7/8, Betonungen je Zählzeit, Unterteilung mit Swing, fünf Klänge. Antippen der Bühne
+  macht daraus einen Notenständer.
+- **Tuner:** transponierend (B, C, Es, F) oder Gitarrensaiten, a′ von 432 bis 448 Hz, Notenbild,
+  Verlauf der letzten Sekunden, Referenzton.
+- **Studio:** Stimmen nacheinander übereinander aufnehmen, mit Vorzähler, Anläufen, Schleife und
+  Einmessen der Verzögerung. Ausgabe als WAV, als einzelne Stimmen oder als Sicherung.
+- **Heft:** schreibt die Übezeit mit, als Kalender in Notenwerten. Nachtragen, CSV und JSON.
+
+Noch nicht gebaut (siehe `docs/PRD.md`): Tempo-Karte mit Taktwechseln im Stück, Mischpult mit Klangfilter
+und Hall, Einrichtungs-Assistent beim ersten Start.
 
 ## Befehle
 
@@ -8,7 +22,7 @@ Takt mit dirigierender Amsel. Ohne Netz, ohne Konto.
 | --- | --- |
 | `npm run dev` | Am PC entwickeln (http://localhost:5173) |
 | `npm run handy` | Am Handy im selben WLAN ausprobieren (https, Zertifikatswarnung bestätigen) |
-| `npm test` | Tests für Taktgeber, Tempo und Schlagfigur |
+| `npm test` | Tests für die Rechnungen und die Audio-Bausteine |
 | `npm run build` | Web-Fassung (PWA) nach `dist/` |
 | `npm run icons` | App-Symbole neu zeichnen |
 
