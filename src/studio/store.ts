@@ -39,6 +39,7 @@ export async function listProjects(): Promise<Project[]> {
 export const saveProject = (project: Project) => run('projects', 'readwrite', (s) => s.put(project));
 export const removeProject = (id: string) => run('projects', 'readwrite', (s) => s.delete(id));
 export const saveAudio = (takeId: string, audio: Audio) => run('audio', 'readwrite', (s) => s.put(audio, takeId));
+export const removeAudio = (key: string) => run('audio', 'readwrite', (s) => s.delete(key));
 export const loadAudio = (takeId: string) => run<Audio | undefined>('audio', 'readonly', (s) => s.get(takeId));
 
 /**

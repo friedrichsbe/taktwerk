@@ -10,7 +10,8 @@ import { clampBpm } from '../takt/tempo';
 import { StudioEngine, type Recording } from './engine';
 import { exportBackup, exportMix, exportSizes, exportStems } from './export';
 import { InstrumentIcon, INSTRUMENTS } from './InstrumentIcon';
-import { activeTake, duration, newId, newTrack, peaksOf, takeEnd, toInt16, type ClickMode, type Project, type Take, type Track } from './model';
+import { startJournal } from './journal';
+import { activeTake, duration, isClipped, newId, newTrack, peaksOf, takeEnd, toInt16, type ClickMode, type Project, type Take, type Track } from './model';
 import { loadAudio, saveAudio, saveProject } from './store';
 import { barSeconds, formatTime, positionAtTime } from './transport';
 import { Waveform } from './Waveform';
@@ -58,6 +59,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
   const live = useRef({ project, mode, armed, cursor, active });
   live.current = { project, mode, armed, cursor, active };
   const recordFrom = useRef(0);
+  const journal = useRef<ReturnType<typeof startJournal> | null>(null);
 
   const playhead = useRef<HTMLDivElement>(null);
   const clock = useRef<HTMLSpanElement>(null);
@@ -123,6 +125,9 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
         return;
       }
       change((p) => ({ ...p, tracks: p.tracks.map((t) => (t.id === trackId ? { ...t, takes: [...t.takes, take], activeTake: take.id } : t)) }));
+      if (isClipped(samples)) {
+        setMessage('Der Take ist übersteuert. Spiel mit mehr Abstand, etwa einen bis anderthalb Meter, oder etwas am Mikrofon vorbei.');
+      }
       const instrument = latest.current.tracks.find((t) => t.id === trackId)?.instrument;
       if (instrument) addPractice(instrument, 'studio', take.frames / take.sampleRate, 5);
     },
@@ -138,7 +143,10 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
     if (level.current) level.current.style.width = '0';
     if (was === 'recording' || was === 'countin') {
       setCursor(recordFrom.current);
+      const notes = journal.current;
+      journal.current = null;
       if (recording && was === 'recording' && trackId) await keepRecording(recording, trackId);
+      await notes?.discard();
     } else if (was === 'playing' && position !== null) {
       setCursor(Math.max(0, position));
     }
@@ -190,10 +198,13 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
       recordFrom.current = live.current.cursor;
       const settings = loadSettings('takt', { sound: 'holz' });
       setCount(0);
+      journal.current = startJournal(project.id, trackId!, recordFrom.current);
       setMode(project.countInBars > 0 ? 'countin' : 'recording');
       await engine.current!.play(live.current.project, recordFrom.current, {
         record: { trackId: trackId!, latencyMs: device.latencyMs, sound: settings.sound as Sound },
       });
+      const processing = engine.current!.processing;
+      if (processing.length) setMessage(`Dein Gerät lässt sich ${processing.join(' und ')} nicht abstellen. Das kann lange Töne verfälschen.`);
     } catch (e) {
       console.error(e);
       setMode('stopped');
@@ -217,6 +228,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
       level.current.style.width = `${Math.min(100, Math.sqrt(peak) * 100)}%`;
       level.current.className = peak > 0.98 ? 'clip' : '';
     };
+    e.onAudio = (chunk, rate) => journal.current?.add(chunk, rate);
     e.onInterrupted = () => stop();
     return () => void e.close();
   }, [stop]);

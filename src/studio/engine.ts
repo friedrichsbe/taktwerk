@@ -44,6 +44,10 @@ export class StudioEngine {
   private loop: { from: number; to: number } | null = null;
 
   onLevel: (peak: number) => void = () => {};
+  /** Jedes aufgenommene Stück Ton, sobald es da ist. */
+  onAudio: (chunk: Float32Array, sampleRate: number) => void = () => {};
+  /** Das Gerät verändert den Ton, obwohl wir es ihm verboten haben. */
+  processing: string[] = [];
   onInterrupted: () => void = () => {};
 
   private context(): Promise<AudioContext> {
@@ -214,13 +218,22 @@ export class StudioEngine {
 
   private async openCapture(ctx: AudioContext): Promise<Capture> {
     const stream = await openMicrophone();
+    const active = stream.getAudioTracks()[0]?.getSettings() ?? {};
+    this.processing = [
+      active.echoCancellation && 'Echounterdrückung',
+      active.noiseSuppression && 'Rauschfilter',
+      active.autoGainControl && 'automatische Lautstärke',
+    ].filter((name): name is string => Boolean(name));
     const source = ctx.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(ctx, 'recorder', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
     const chunks: Float32Array[] = [];
     let done: () => void;
     const finished = new Promise<void>((resolve) => (done = resolve));
     node.port.onmessage = ({ data }) => {
-      if (data.type === 'chunk') chunks.push(data.samples);
+      if (data.type === 'chunk') {
+        chunks.push(data.samples);
+        this.onAudio(data.samples, ctx.sampleRate);
+      }
       else if (data.type === 'level') this.onLevel(data.peak);
       else if (data.type === 'done') done();
     };

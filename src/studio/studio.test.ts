@@ -2,8 +2,9 @@ import { strToU8, zipSync } from 'fflate';
 import { describe, expect, test } from 'vitest';
 import { mergeEntries, type Entry } from '../heft/practice';
 import { packAll, packProject, unpackAll, unpackProject } from './bundle';
+import { concat } from './journal';
 import { makeChirp, measureLatency } from './latency';
-import { audibleTracks, duration, mixdown, newProject, panGains, peaksOf, resample, takeStart, toInt16, type Take } from './model';
+import { audibleTracks, duration, mixdown, newProject, panGains, peaksOf, isClipped, resample, takeStart, toInt16, type Take } from './model';
 import { formatTime, positionAtTime } from './transport';
 import { decodeWav, encodeWav } from './wav';
 
@@ -68,6 +69,20 @@ describe('Stück', () => {
     expect(resample(source, 48000, 48000)).toBe(source);
     expect([...resample(source, 1, 2)]).toEqual([0, 50, 100, 150, 200, 250, 300, 300]);
     expect(resample(new Int16Array(44100), 44100, 48000)).toHaveLength(48000);
+  });
+
+  test('merkt Übersteuern, aber nicht jede einzelne Spitze', () => {
+    const take = new Int16Array(48000);
+    take.fill(32767, 0, 10);
+    expect(isClipped(take)).toBe(false);
+    take.fill(-32768, 100, 200);
+    expect(isClipped(take)).toBe(true);
+  });
+
+  test('setzt aufgenommene Stücke wieder zusammen', () => {
+    expect([...concat([new Int16Array([1, 2]), new Int16Array([3])])]).toEqual([1, 2, 3]);
+    expect(concat([new Int16Array([1])])).toBeInstanceOf(Int16Array);
+    expect(concat([])).toHaveLength(0);
   });
 
   test('zeichnet die Spitzen', () => {

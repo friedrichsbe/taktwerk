@@ -3,6 +3,7 @@ import { mergeEntries, readEntries, writeEntries } from '../heft/practice';
 import { unpackAll, unpackProject } from './bundle';
 import { exportEverything } from './export';
 import { InstrumentIcon } from './InstrumentIcon';
+import { recover } from './journal';
 import { activeTake, duration, newProject, TEMPLATES, type Project } from './model';
 import { ProjectScreen } from './ProjectScreen';
 import { collectGarbage, keepStorage, listProjects, removeProject, saveAudio, saveProject } from './store';
@@ -31,7 +32,11 @@ export function StudioScreen({ active }: { active: boolean }) {
   }, [projects]);
 
   useEffect(() => {
-    cleaned ??= collectGarbage().catch((e) => console.warn('Aufräumen fehlgeschlagen', e));
+    // Erst retten, dann aufräumen: Die Zwischenstücke gehören noch zu keinem Stück.
+    cleaned ??= recover()
+      .then((title) => title && setNotice(`Die unterbrochene Aufnahme in „${title}“ ist gerettet.`))
+      .then(collectGarbage)
+      .catch((e) => console.warn('Aufräumen fehlgeschlagen', e));
     cleaned.then(reload).catch((e) => {
       console.error(e);
       setError('Der Speicher des Geräts lässt sich nicht öffnen. Im privaten Modus geht das Studio nicht.');
@@ -101,6 +106,7 @@ export function StudioScreen({ active }: { active: boolean }) {
     setBusy(true);
     try {
       await exportEverything(projects ?? []);
+      localStorage.setItem('gesichert', String(Date.now()));
     } catch (e) {
       console.error(e);
       setError('Die Sicherung ist fehlgeschlagen.');
@@ -116,6 +122,9 @@ export function StudioScreen({ active }: { active: boolean }) {
   };
 
   const open = projects?.find((p) => p.id === openId);
+  // Einmal im Monat daran erinnern, sobald es etwas zu verlieren gibt.
+  const since = Number(localStorage.getItem('gesichert')) || Math.min(...(projects ?? []).map((p) => p.createdAt));
+  const overdue = size > 0 && Date.now() - since > 30 * 864e5;
 
   return (
     <div className="studio">
@@ -146,6 +155,12 @@ export function StudioScreen({ active }: { active: boolean }) {
           {notice && (
             <p className="banner" role="status">
               {notice}
+            </p>
+          )}
+
+          {overdue && (
+            <p className="banner">
+              Lange nicht gesichert. Unten auf „Alles sichern“ tippen und die Datei woanders ablegen.
             </p>
           )}
 

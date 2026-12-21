@@ -111,6 +111,13 @@ export function resample(samples: Int16Array, from: number, to: number): Int16Ar
   return out;
 }
 
+/** War das Mikrofon übersteuert? Einzelne Spitzen am Anschlag zählen noch nicht. */
+export function isClipped(samples: Int16Array): boolean {
+  let at = 0;
+  for (let i = 0; i < samples.length; i++) if (samples[i] >= 32500 || samples[i] <= -32500) at++;
+  return at > Math.max(20, samples.length * 0.0002);
+}
+
 export function toInt16(samples: Float32Array): Int16Array {
   const out = new Int16Array(samples.length);
   for (let i = 0; i < samples.length; i++) {
