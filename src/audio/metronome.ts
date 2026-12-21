@@ -1,0 +1,67 @@
+import { positionAt, type BeatEvent, type Position } from '../takt/timeline';
+
+/** Die einzige Stelle, die Web Audio für den Takt anfasst. */
+export class Metronome {
+  private ctx: AudioContext | null = null;
+  private node: AudioWorkletNode | null = null;
+  private setup: Promise<void> | null = null;
+  private events: BeatEvent[] = [];
+  private run = 0;
+
+  /** Wird gerufen, wenn das System den Ton unterbricht (Anruf, andere App). */
+  onInterrupted: () => void = () => {};
+
+  private async init() {
+    const ctx = new AudioContext({ latencyHint: 'interactive' });
+    await ctx.audioWorklet.addModule(new URL('click.worklet.js', document.baseURI).href);
+    const node = new AudioWorkletNode(ctx, 'click', { numberOfInputs: 0, outputChannelCount: [1] });
+    node.port.onmessage = ({ data }: MessageEvent<BeatEvent & { run: number }>) => {
+      if (data.run === this.run) this.events.push(data);
+    };
+    node.connect(ctx.destination);
+    ctx.onstatechange = () => {
+      if (ctx.state !== 'running' && this.events.length) {
+        this.stop();
+        this.onInterrupted();
+      }
+    };
+    this.ctx = ctx;
+    this.node = node;
+  }
+
+  /** Muss aus einem Antippen heraus aufgerufen werden, sonst bleibt der Ton gesperrt. */
+  async start(bpm: number, beats: number) {
+    const run = ++this.run;
+    this.setup ??= this.init().catch((error) => {
+      this.setup = null;
+      throw error;
+    });
+    await this.setup;
+    await this.ctx!.resume();
+    if (run !== this.run) return; // inzwischen schon wieder gestoppt
+    this.events = [];
+    this.node!.port.postMessage({ type: 'start', bpm, beats, run });
+  }
+
+  set(bpm: number, beats: number) {
+    this.node?.port.postMessage({ type: 'set', bpm, beats });
+  }
+
+  stop() {
+    this.run++;
+    this.events = [];
+    this.node?.port.postMessage({ type: 'stop' });
+  }
+
+  /** Die Stelle im Takt, die in diesem Moment aus dem Lautsprecher kommt. */
+  position(): Position | null {
+    const ctx = this.ctx;
+    if (!ctx) return null;
+    const stamp = ctx.getOutputTimestamp?.();
+    const seconds =
+      stamp?.contextTime && stamp.performanceTime
+        ? stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000
+        : ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
+    return positionAt(this.events, Math.min(seconds, ctx.currentTime) * ctx.sampleRate);
+  }
+}

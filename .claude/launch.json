@@ -1,0 +1,29 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "app",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["node_modules/vite/bin/vite.js", "--port", "5173", "--strictPort"],
+      "port": 5173
+    },
+    {
+      "name": "web-build",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["node_modules/vite/bin/vite.js", "preview", "--port", "4173", "--strictPort"],
+      "port": 4173
+    },
+    {
+      "name": "audio-test",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["spike/audio-test/serve.mjs"],
+      "port": 8123
+    },
+    {
+      "name": "entwuerfe",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["design/preview.mjs"],
+      "port": 8124
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Takt: Deine Stimme, mit Bleistift</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=Gochi+Hand&display=swap">
+<style>body{margin:0} button{cursor:pointer} button:focus-visible{outline:3px solid #c23a2e;outline-offset:2px}</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;background:#fcfcfa;color:#17233d;font-family:'Old Standard TT',Georgia,serif">
+
+  <div style="background:#a9bccd;padding:22px 24px 14px;border-bottom:1px solid #17233d;box-shadow:inset 0 -6px 0 #a9bccd, inset 0 -7px 0 #17233d">
+    <div style="display:flex;justify-content:space-between;font-size:13px;letter-spacing:0.02em"><span>Trompete 1 in B</span><span style="font-style:italic">arr. von dir</span></div>
+    <h1 style="margin:8px 0 6px;font-size:34px;font-weight:400;text-align:center;line-height:1.1">Herbst-Skizze</h1>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:14px;padding:14px 24px 0">
+    <div style="font-size:24px;font-weight:700;line-height:0.95;text-align:center">4<br>4</div>
+    <div style="font-size:26px;font-weight:700">{{ term }}</div>
+    <svg width="14" height="30" viewBox="0 0 14 30" aria-hidden="true"><ellipse cx="5.5" cy="25" rx="5.5" ry="4" transform="rotate(-20 5.5 25)" fill="#17233d"></ellipse><path d="M10.6 24V2" stroke="#17233d" stroke-width="1.6"></path></svg>
+    <div style="font-size:26px">= {{ bpm }}</div>
+  </div>
+
+  <svg width="390" height="292" viewBox="-45 -34 390 292" role="img" aria-label="Schlagfigur im Vierertakt">
+    <g transform="translate(-46.25 -56.25) scale(1.25)">
+    <path d="M150 220 Q125 150 80 170 Q150 110 235 170 Q250 90 180 130 Q140 -10 150 220" fill="none" stroke="#8b8e96" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="7 6"></path>
+    <path d="M151 222 Q127 153 81 172 Q149 112 234 171" fill="none" stroke="#8b8e96" stroke-width="0.6" opacity="0.6"></path>
+    <g font-family="'Gochi Hand',cursive" font-size="24" fill="#5c5f68" text-anchor="middle">
+      <text x="150" y="249">1</text><text x="62" y="182">2</text><text x="253" y="182">3</text><text x="196" y="124">4</text>
+    </g>
+    <path d="{{ trail }}" fill="none" stroke="#c23a2e" stroke-width="5" stroke-linecap="round" opacity="0.35"></path>
+    <circle cx="{{ x }}" cy="{{ y }}" r="{{ r }}" fill="#c23a2e"></circle>
+    </g>
+    <g fill="none" stroke="#4a4d55" stroke-width="1.8" stroke-linecap="round">
+      <path d="M236 8 C236 -8 268 -10 269 6 C270 24 237 26 236 8 Z"></path>
+      <path d="M281 5 C282 -11 313 -9 313 8 C312 25 280 23 281 5 Z"></path>
+      <path d="M269 3 Q275 -3 281 3 M236 4 L224 -6 M313 4 L326 -8"></path>
+    </g>
+    <circle cx="{{ eyeLx }}" cy="{{ eyeY }}" r="3.6" fill="#4a4d55"></circle>
+    <circle cx="{{ eyeRx }}" cy="{{ eyeY }}" r="3.6" fill="#4a4d55"></circle>
+    <text x="272" y="44" text-anchor="middle" font-family="'Gochi Hand',cursive" font-size="21" fill="#4a4d55" transform="rotate(-6 272 44)">schau her!</text>
+  </svg>
+
+  <svg width="390" height="112" viewBox="0 0 390 112" role="img" aria-label="Vier Viertel, der laufende Schlag ist rot">
+    <path d="M24 46H366M24 56H366M24 66H366M24 76H366M24 86H366" stroke="#17233d" stroke-width="0.8" fill="none"></path>
+    <path d="M24 46V86M362 46V86M366 46V86" stroke="#17233d" stroke-width="1.4"></path>
+    <rect x="26" y="14" width="22" height="22" fill="none" stroke="#17233d" stroke-width="1.4"></rect>
+    <text x="37" y="31" text-anchor="middle" font-size="17" font-weight="700" fill="#17233d" font-family="'Old Standard TT',Georgia,serif">A</text>
+    <g fill="{{ n1 }}" stroke="{{ n1 }}" stroke-width="1.6"><ellipse cx="86" cy="76" rx="7" ry="5" transform="rotate(-20 86 76)"></ellipse><path d="M92.4 75V42"></path></g>
+    <g fill="{{ n2 }}" stroke="{{ n2 }}" stroke-width="1.6"><ellipse cx="158" cy="71" rx="7" ry="5" transform="rotate(-20 158 71)"></ellipse><path d="M164.4 70V37"></path></g>
+    <g fill="{{ n3 }}" stroke="{{ n3 }}" stroke-width="1.6"><ellipse cx="230" cy="66" rx="7" ry="5" transform="rotate(-20 230 66)"></ellipse><path d="M223.6 67V100"></path></g>
+    <g fill="{{ n4 }}" stroke="{{ n4 }}" stroke-width="1.6"><ellipse cx="302" cy="71" rx="7" ry="5" transform="rotate(-20 302 71)"></ellipse><path d="M308.4 70V37"></path></g>
+    <text x="336" y="38" font-size="30" fill="#17233d" font-family="'Old Standard TT',Georgia,serif">’</text>
+    <text x="196" y="24" text-anchor="middle" font-family="'Gochi Hand',cursive" font-size="24" fill="#4a4d55" transform="rotate(-3 196 24)">{{ remark }}</text>
+  </svg>
+
+  <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:0 24px">
+    <div style="display:grid;grid-template-columns:repeat(3, minmax(0,1fr));border:1px solid #17233d">
+      <button onClick="{{ slower }}" aria-label="Langsamer" style="height:48px;border:0;border-right:1px solid #17233d;background:transparent;color:#17233d;font:400 28px 'Old Standard TT',Georgia,serif">−</button>
+      <button onClick="{{ tap }}" style="height:48px;border:0;border-right:1px solid #17233d;background:transparent;color:#17233d;font:italic 400 19px 'Old Standard TT',Georgia,serif">antippen</button>
+      <button onClick="{{ faster }}" aria-label="Schneller" style="height:48px;border:0;background:transparent;color:#17233d;font:400 28px 'Old Standard TT',Georgia,serif">+</button>
+    </div>
+    <button onClick="{{ toggle }}" style="height:60px;border:0;background:#17233d;color:#fcfcfa;font:700 22px 'Old Standard TT',Georgia,serif">{{ action }}</button>
+  </div>
+
+  <nav style="display:grid;grid-template-columns:repeat(4, minmax(0,1fr));border-top:1px solid #17233d;background:#a9bccd;text-align:center;font-size:16px">
+    <div style="padding:18px 0 20px;font-weight:700;text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px">Takt</div>
+    <div style="padding:18px 0 20px">Tuner</div>
+    <div style="padding:18px 0 20px">Studio</div>
+    <div style="padding:18px 0 20px">Heft</div>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { bpm: 92, running: true, phase: 1.4 };
+  taps = [];
+
+  componentDidMount() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) this.setState({ running: false });
+    let last = performance.now();
+    const loop = (now) => {
+      const dt = now - last;
+      last = now;
+      if (this.state.running) this.setState((s) => ({ phase: (s.phase + (dt * s.bpm) / 60000) % 4 }));
+      this.frame = requestAnimationFrame(loop);
+    };
+    this.frame = requestAnimationFrame(loop);
+  }
+  componentWillUnmount() { cancelAnimationFrame(this.frame); }
+
+  point(phase) {
+    const p = (phase + 4) % 4;
+    const i = Math.floor(p);
+    const t = p - i;
+    const u = t + 0.11 * Math.sin(2 * Math.PI * t);
+    const seg = [[150,220,125,150,80,170],[80,170,150,110,235,170],[235,170,250,90,180,130],[180,130,140,-10,150,220]][i];
+    const a = (1 - u) * (1 - u), b = 2 * (1 - u) * u, c = u * u;
+    return [a * seg[0] + b * seg[2] + c * seg[4], a * seg[1] + b * seg[3] + c * seg[5]];
+  }
+
+  renderVals() {
+    const { bpm, running } = this.state;
+    const phase = running ? this.state.phase : 3.5;
+    const [x, y] = this.point(phase);
+    let trail = 'M' + x.toFixed(1) + ' ' + y.toFixed(1);
+    if (running) for (let k = 1; k <= 7; k++) { const q = this.point(phase - k * 0.04); trail += ' L' + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }
+    const beat = running ? Math.floor(phase) : -1;
+    const hit = running ? Math.max(0, 1 - (phase - Math.floor(phase)) * 5) : 0;
+    const eye = (cx) => { const dx = x * 1.25 - 46.25 - cx, dy = y * 1.25 - 56.25 - 7, d = Math.hypot(dx, dy) || 1; return [cx + (dx / d) * 7, 7 + (dy / d) * 7]; };
+    const note = (i) => (beat === i ? '#c23a2e' : '#17233d');
+    const term = bpm < 60 ? 'Largo' : bpm < 76 ? 'Adagio' : bpm < 108 ? 'Andante' : bpm < 120 ? 'Moderato' : bpm < 156 ? 'Allegro' : bpm < 176 ? 'Vivace' : 'Presto';
+    const set = (v) => this.setState({ bpm: Math.min(240, Math.max(30, v)) });
+    return {
+      bpm, term, trail,
+      x: x.toFixed(1), y: y.toFixed(1), r: (8 + hit * 5).toFixed(1),
+      eyeLx: eye(252)[0].toFixed(1), eyeRx: eye(297)[0].toFixed(1), eyeY: eye(275)[1].toFixed(1),
+      n1: note(0), n2: note(1), n3: note(2), n4: note(3),
+      remark: !running ? 'erst stimmen!' : bpm > 150 ? 'wirklich so schnell?' : 'nicht eilen!',
+      action: running ? 'Schluss' : 'Einsatz',
+      toggle: () => this.setState({ running: !running, phase: 0 }),
+      slower: () => set(bpm - 2),
+      faster: () => set(bpm + 2),
+      tap: () => {
+        const now = performance.now();
+        this.taps = this.taps.filter((t) => now - t < 3000).concat(now);
+        if (this.taps.length > 1) set(Math.round((60000 * (this.taps.length - 1)) / (now - this.taps[0])));
+      },
+    };
+  }
+}
+</script>
+</body>
+</html>

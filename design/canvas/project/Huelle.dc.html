@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Takt: Plattenhülle</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Gothic&family=Libre+Franklin:wght@400;600;800&display=swap">
+<style>body{margin:0} button{cursor:pointer} button:focus-visible{outline:3px solid #e8502a;outline-offset:-3px}</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;background:#ebe9e2;color:#111111;font-family:'Libre Franklin',system-ui,sans-serif">
+
+  <div style="background:#e8502a;height:338px;position:relative;overflow:hidden">
+    <div style="position:absolute;left:20px;right:20px;top:18px;display:flex;justify-content:space-between;font-size:12px;font-weight:800"><span>TAKTWERK 4401</span><span>442 Hz</span></div>
+    <h1 style="position:absolute;left:18px;top:36px;margin:0;font:400 58px/1 'League Gothic',Impact,sans-serif;text-transform:uppercase;color:#ebe9e2">Herbst-Skizze</h1>
+    <div aria-label="{{ bpm }} Schläge pro Minute" style="position:absolute;left:14px;bottom:2px;display:flex;font:400 290px/0.82 'League Gothic',Impact,sans-serif">
+      <span style="display:block;transform:translateY({{ hopA }}px)">{{ d1 }}</span><span style="display:block;transform:translateY({{ hopB }}px)">{{ d2 }}</span><span style="display:block;transform:translateY({{ hopA }}px)">{{ d3 }}</span>
+    </div>
+    <div style="position:absolute;right:18px;bottom:16px;writing-mode:vertical-rl;transform:rotate(180deg);font:400 34px/1 'League Gothic',Impact,sans-serif;text-transform:uppercase">{{ term }}, vier Viertel</div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:5fr 3fr 4fr 3fr;height:40px;border-top:4px solid #111;border-bottom:4px solid #111">
+    <div style="background:{{ b1 }}"></div>
+    <div style="background:{{ b2 }};border-left:4px solid #111"></div>
+    <div style="background:{{ b3 }};border-left:4px solid #111"></div>
+    <div style="background:{{ b4 }};border-left:4px solid #111"></div>
+  </div>
+
+  <div style="background:#173b57;color:#ebe9e2;display:grid;grid-template-columns:216px 1fr;height:208px">
+    <svg width="216" height="208" viewBox="40 20 240 232" role="img" aria-label="Schlagfigur im Vierertakt">
+      <path d="M150 220 Q125 150 80 170 Q150 110 235 170 Q250 90 180 130 Q140 -10 150 220" fill="none" stroke="#ebe9e2" stroke-width="2.4"></path>
+      <circle cx="{{ x }}" cy="{{ y }}" r="{{ r }}" fill="#e8502a"></circle>
+    </svg>
+    <div style="padding:22px 18px 0 4px;font-size:13px;line-height:1.45">
+      <div style="font-weight:800;margin-bottom:8px">BESETZUNG</div>
+      <div><b>du</b>, Trompete</div>
+      <div><b>du</b>, Gitarre</div>
+      <div><b>du</b>, noch eine Trompete</div>
+      <div style="margin-top:12px">{{ remark }}</div>
+    </div>
+  </div>
+
+  <div style="flex:1;display:flex;flex-direction:column;border-top:4px solid #111">
+    <div style="display:grid;grid-template-columns:repeat(3, minmax(0,1fr));height:62px;border-bottom:4px solid #111">
+      <button onClick="{{ slower }}" aria-label="Langsamer" style="border:0;border-right:4px solid #111;background:transparent;color:#111;font:400 44px/1 'League Gothic',Impact,sans-serif">−</button>
+      <button onClick="{{ tap }}" style="border:0;border-right:4px solid #111;background:transparent;color:#111;font:400 30px/1 'League Gothic',Impact,sans-serif">TAP</button>
+      <button onClick="{{ faster }}" aria-label="Schneller" style="border:0;background:transparent;color:#111;font:400 44px/1 'League Gothic',Impact,sans-serif">+</button>
+    </div>
+    <button onClick="{{ toggle }}" style="flex:1;border:0;background:#111;color:#ebe9e2;font:400 54px/1 'League Gothic',Impact,sans-serif;text-align:left;padding:0 20px">{{ action }}</button>
+  </div>
+
+  <nav style="display:grid;grid-template-columns:repeat(4, minmax(0,1fr));text-align:center;font-size:13px;font-weight:800">
+    <div style="padding:18px 0 20px;background:#e8502a">TAKT</div>
+    <div style="padding:18px 0 20px">TUNER</div>
+    <div style="padding:18px 0 20px">STUDIO</div>
+    <div style="padding:18px 0 20px">HEFT</div>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { bpm: 92, running: true, phase: 2.5 };
+  taps = [];
+
+  componentDidMount() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) this.setState({ running: false });
+    let last = performance.now();
+    const loop = (now) => {
+      const dt = now - last;
+      last = now;
+      if (this.state.running) this.setState((s) => ({ phase: (s.phase + (dt * s.bpm) / 60000) % 4 }));
+      this.frame = requestAnimationFrame(loop);
+    };
+    this.frame = requestAnimationFrame(loop);
+  }
+  componentWillUnmount() { cancelAnimationFrame(this.frame); }
+
+  point(phase) {
+    const p = (phase + 4) % 4;
+    const i = Math.floor(p);
+    const t = p - i;
+    const u = t + 0.11 * Math.sin(2 * Math.PI * t);
+    const seg = [[150,220,125,150,80,170],[80,170,150,110,235,170],[235,170,250,90,180,130],[180,130,140,-10,150,220]][i];
+    const a = (1 - u) * (1 - u), b = 2 * (1 - u) * u, c = u * u;
+    return [a * seg[0] + b * seg[2] + c * seg[4], a * seg[1] + b * seg[3] + c * seg[5]];
+  }
+
+  renderVals() {
+    const { bpm, running } = this.state;
+    const phase = running ? this.state.phase : 3.5;
+    const [x, y] = this.point(phase);
+    const beat = running ? Math.floor(phase) : -1;
+    const hit = running ? Math.max(0, 1 - (phase - Math.floor(phase)) * 4) : 0;
+    const digits = String(bpm).split('');
+    const block = (i) => (beat === i ? (i === 0 ? '#e8502a' : '#111111') : 'transparent');
+    const term = bpm < 60 ? 'Largo' : bpm < 76 ? 'Adagio' : bpm < 108 ? 'Andante' : bpm < 120 ? 'Moderato' : bpm < 156 ? 'Allegro' : bpm < 176 ? 'Vivace' : 'Presto';
+    const set = (v) => this.setState({ bpm: Math.min(240, Math.max(30, v)) });
+    return {
+      bpm, term, x: x.toFixed(1), y: y.toFixed(1), r: (11 + hit * 9).toFixed(1),
+      d1: digits[0], d2: digits[1] || '', d3: digits[2] || '',
+      hopA: (beat % 2 === 0 ? -hit * 14 : 0).toFixed(1), hopB: (beat % 2 === 1 ? -hit * 14 : 0).toFixed(1),
+      b1: block(0), b2: block(1), b3: block(2), b4: block(3),
+      remark: !running ? 'Das Orchester wartet.' : bpm > 150 ? 'Ganz schön forsch.' : 'Aufgenommen im Wohnzimmer.',
+      action: running ? 'SCHLUSS' : 'EINSATZ!',
+      toggle: () => this.setState({ running: !running, phase: 0 }),
+      slower: () => set(bpm - 2),
+      faster: () => set(bpm + 2),
+      tap: () => {
+        const now = performance.now();
+        this.taps = this.taps.filter((t) => now - t < 3000).concat(now);
+        if (this.taps.length > 1) set(Math.round((60000 * (this.taps.length - 1)) / (now - this.taps[0])));
+      },
+    };
+  }
+}
+</script>
+</body>
+</html>

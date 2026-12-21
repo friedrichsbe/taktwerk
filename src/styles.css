@@ -1,0 +1,178 @@
+/* Scherenschnitt: flache Farben, leicht unregelmäßige Kanten. Siehe docs/DESIGN.md. */
+:root {
+  --sky: #2a45b8;
+  --hill: #1f3488;
+  --ink: #16141a;
+  --paper: #f8f6ef;
+  --paper-shade: #e4e0d2;
+  --beak: #f5b81f;
+  --title: 'Young Serif', Georgia, serif;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: var(--hill);
+  color: var(--ink);
+  font: 500 16px/1.4 Karla, system-ui, sans-serif;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:focus-visible { outline: 3px solid var(--beak); outline-offset: 2px; }
+h1 { margin: 0; font: 400 30px/1.15 var(--title); }
+p { margin: 0; }
+
+.app { height: 100%; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; background: var(--sky); }
+main { flex: 1; min-height: 0; }
+.view { height: 100%; }
+.view[hidden] { display: none; }
+
+.soon { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 32px; color: var(--paper); }
+
+.takt { height: 100%; display: flex; flex-direction: column; color: var(--paper); }
+.takt header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 22px) 24px 0;
+}
+.takt header p { font-size: 15px; }
+
+.meter {
+  flex: none;
+  width: 52px;
+  height: 60px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 22px/1 var(--title);
+  font-variant-numeric: lining-nums;
+  border-radius: 14px 18px 16px 20px / 18px 14px 20px 16px;
+}
+
+.scene { flex: 1; min-height: 0; overflow: hidden; }
+.stage { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.beats {
+  display: flex;
+  justify-content: center;
+  gap: 40px;
+  margin: 0;
+  padding: 6px 0 20px;
+  list-style: none;
+  background: var(--hill);
+}
+.beats li {
+  width: 36px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 18px/1 var(--title);
+  font-variant-numeric: lining-nums;
+  clip-path: polygon(6% 8%, 98% 0, 100% 92%, 10% 100%);
+}
+.beats li:nth-child(even) { clip-path: polygon(2% 0, 94% 9%, 100% 100%, 0 90%); }
+.beats li.on { background: var(--beak); transform: translateY(-4px) scale(1.12); }
+
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 24px 6px;
+  background: var(--paper);
+  color: var(--ink);
+}
+/* Die gerissene Papierkante */
+.sheet::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -11px;
+  height: 12px;
+  background: var(--paper);
+  clip-path: polygon(0 60%, 12% 25%, 26% 70%, 41% 35%, 56% 5%, 68% 60%, 82% 20%, 92% 55%, 100% 30%, 100% 100%, 0 100%);
+}
+.tempo { display: flex; align-items: center; justify-content: space-between; }
+.step {
+  width: 58px;
+  height: 56px;
+  background: var(--paper-shade);
+  font: 400 30px/1 var(--title);
+}
+.minus { border-radius: 48% 52% 46% 54%; }
+.plus { border-radius: 52% 48% 55% 45%; }
+.bpm { min-width: 170px; text-align: center; }
+.bpm strong {
+  display: block;
+  font: 400 58px/1 var(--title);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.bpm span { display: block; font-size: 14px; font-weight: 700; }
+.go {
+  height: 60px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 400 22px var(--title);
+  border-radius: 34px 30px 36px 28px;
+}
+
+nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  background: var(--paper);
+  font-size: 15px;
+}
+nav button { height: 58px; }
+nav span { display: inline-block; padding: 4px 14px; border-radius: 46% 54% 50% 50%; }
+nav [aria-current] { font-weight: 700; }
+nav [aria-current] span { background: var(--beak); }
+
+/* Augen und Leben im Stillstand */
+.eye-happy { display: none; }
+.stage.happy .eye-happy { display: inline; }
+.stage.happy .eye-open { display: none; }
+.eye-open { transform-box: fill-box; transform-origin: center; }
+.breathe { transform-box: fill-box; transform-origin: 50% 100%; }
+.stage.idle .eye-open { animation: blink 5.5s infinite; }
+.stage.idle .breathe { animation: breathe 3.8s ease-in-out infinite; }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(0.1); } }
+@keyframes breathe { 50% { transform: scale(1.012, 1.018); } }
+@media (prefers-reduced-motion: reduce) {
+  .stage.idle .eye-open, .stage.idle .breathe { animation: none; }
+}
+
+/* Niedrige Fenster und Querformat: Bühne neben die Bedienung */
+@media (orientation: landscape) and (max-height: 560px) {
+  .app { max-width: none; }
+  .takt {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .takt header { grid-column: 1; grid-row: 1; padding-top: 10px; }
+  .scene { grid-column: 1; grid-row: 2; }
+  .beats { grid-column: 1; grid-row: 3; padding-bottom: 8px; }
+  .sheet { grid-column: 2; grid-row: 1 / -1; justify-content: center; }
+  .sheet::before { display: none; }
+  nav button { height: 46px; }
+}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Taktwerk</string>
+    <string name="title_activity_main">Taktwerk</string>
+    <string name="package_name">app.taktwerk</string>
+    <string name="custom_url_scheme">app.taktwerk</string>
+</resources>

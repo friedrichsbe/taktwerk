@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audio-Test: Zwei Stimmen übereinander</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { --bg:#14110f; --card:#1f1b18; --line:#37302a; --text:#f3ece0; --muted:#a89d8d; --brass:#e5a93c; --ok:#6fcf87; --bad:#ef6a5a; }
+    * { box-sizing: border-box; }
+    body { margin:0; padding:16px; background:var(--bg); color:var(--text); font:16px/1.45 system-ui, sans-serif; }
+    main { max-width:520px; margin:0 auto; }
+    h1 { font:600 24px/1.25 Georgia, serif; margin:4px 0 4px; }
+    h2 { font:600 18px/1.3 Georgia, serif; margin:0 0 8px; color:var(--brass); }
+    p { margin:6px 0; }
+    .muted { color:var(--muted); font-size:14px; }
+    section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-top:12px; }
+    button { min-height:48px; width:100%; margin-top:8px; border:1px solid var(--line); border-radius:10px; background:#2b2520; color:var(--text); font:600 16px system-ui, sans-serif; }
+    button.primary { background:var(--brass); border-color:var(--brass); color:#1a1409; }
+    button:disabled { opacity:.4; }
+    label { display:block; margin-top:10px; font-size:14px; color:var(--muted); }
+    input[type=range] { width:100%; }
+    input[type=number] { width:90px; min-height:40px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:4px 8px; font-size:16px; }
+    .meter { height:12px; background:var(--bg); border-radius:6px; overflow:hidden; margin-top:8px; }
+    .meter i { display:block; height:100%; width:0; background:var(--ok); }
+    .result { margin-top:10px; font-variant-numeric:tabular-nums; white-space:pre-line; }
+    .good { color:var(--ok); } .bad { color:var(--bad); }
+    textarea { width:100%; height:170px; background:var(--bg); color:var(--muted); border:1px solid var(--line); border-radius:8px; font:12px/1.4 ui-monospace, monospace; padding:8px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Zwei Stimmen übereinander</h1>
+  <p class="muted">Ein Test für eine Frage: Liegt die zweite Stimme auf diesem Gerät genau auf der ersten?</p>
+  <p id="status" class="result"></p>
+
+  <section>
+    <h2>1 · Mikrofon</h2>
+    <p>Kabelkopfhörer einstecken, möglichst ohne eigenes Mikrofon. Kein Bluetooth.</p>
+    <button id="start" class="primary">Mikrofon starten</button>
+    <div class="meter"><i id="meter"></i></div>
+    <p id="device" class="result muted"></p>
+  </section>
+
+  <section>
+    <h2>2 · Latenz messen</h2>
+    <p>Halte eine Hörmuschel direkt ans Mikrofon (meist unten am Handy). Du hörst sechs kurze Zwitscher.</p>
+    <p class="muted">Kopfhörer eingesteckt lassen, sonst ändert sich die Latenz.</p>
+    <button id="calibrate" class="primary" disabled>Messen</button>
+    <p id="calResult" class="result"></p>
+    <label>Versatz in ms (von Hand korrigierbar) <br><input id="offset" type="number" step="1" value="0"></label>
+    <button id="verify" disabled>Kontrolle: noch einmal messen</button>
+    <p id="verifyResult" class="result"></p>
+  </section>
+
+  <section>
+    <h2>3 · Aufnehmen</h2>
+    <p class="muted">Kopfhörer wieder ins Ohr. Erst vier Schläge Vorzähler, dann spielst du.</p>
+    <label>Tempo (BPM) <br><input id="bpm" type="number" min="40" max="220" value="90"></label>
+    <label>Länge (Takte im 4/4) <br><input id="bars" type="number" min="1" max="16" value="4"></label>
+    <label><input id="click" type="checkbox" checked> Klick während der Aufnahme weiterlaufen lassen</label>
+    <button id="rec1" class="primary" disabled>Stimme 1 aufnehmen (z. B. Gitarre)</button>
+    <p id="rec1Result" class="result"></p>
+    <button id="rec2" class="primary" disabled>Stimme 2 darüber (z. B. Trompete)</button>
+    <p id="rec2Result" class="result"></p>
+    <button id="stop" disabled>Stopp</button>
+  </section>
+
+  <section>
+    <h2>4 · Anhören</h2>
+    <label>Lautstärke Stimme 1 <input id="vol1" type="range" min="0" max="2" step="0.05" value="1"></label>
+    <label>Lautstärke Stimme 2 <input id="vol2" type="range" min="0" max="2" step="0.05" value="1"></label>
+    <label>Stimme 2 verschieben: <b id="nudgeValue">0 ms</b> <input id="nudge" type="range" min="-150" max="150" step="1" value="0"></label>
+    <button id="play" class="primary" disabled>Beide abspielen</button>
+    <button id="save" disabled>Mix als WAV speichern</button>
+  </section>
+
+  <section>
+    <h2>5 · Ergebnis weitergeben</h2>
+    <textarea id="report" readonly></textarea>
+    <button id="copy">Bericht kopieren</button>
+    <p class="muted">Schreib dazu, ob es beim Anhören für dich zusammen klingt.</p>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

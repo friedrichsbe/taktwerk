@@ -1,0 +1,6 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-21T21:00:00Z"},"title":"Musik-Begleiter: drei Richtungen","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":390,"h":844,"title":"A · Deine Stimme, mit Bleistift","is_interactive":true},
+"Amsel.dc.html":{"x":470,"y":0,"w":390,"h":844,"title":"B · Die Amsel dirigiert","is_interactive":true},
+"Huelle.dc.html":{"x":940,"y":0,"w":390,"h":844,"title":"C · Plattenhülle","is_interactive":true}},
+"order":["Main.dc.html","Amsel.dc.html","Huelle.dc.html"],"notes":{},"designSystems":[]}

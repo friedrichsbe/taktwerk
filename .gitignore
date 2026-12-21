@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.jks
+*.keystore
+spike/audio-test/cert/
+release/
+*.p12
+.claude/settings.local.json
