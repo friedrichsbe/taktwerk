@@ -3,12 +3,11 @@
 
 import { closeStream, openMicrophone } from '../audio/mic';
 import type { Sound } from '../audio/metronome';
-import { buildPattern, defaultLevels, meterById } from '../takt/meters';
 import type { Audio } from './bundle';
 import { makeChirp, measureLatency, type Measurement } from './latency';
 import { activeTake, audibleTracks, duration, limit, takeStart, type Project, type Track } from './model';
 import { impulse, ROOMS, roomOf, stripSettings, type RoomId } from './stage';
-import { barSeconds } from './transport';
+import { compile, countIn, ticks, type Tick } from './score';
 
 const LEAD = 0.15; // Vorlauf, damit alles rechtzeitig geplant ist
 /** So lange hält der Kompressor im Browser den Ton zurück. Die Takes starten um so viel früher. */
@@ -237,11 +236,11 @@ export class StudioEngine {
       return;
     }
 
-    const meter = meterById(project.meter);
-    const countIn = record ? project.countInBars * barSeconds(project.bpm, meter) : 0;
+    const score = compile(project, from);
+    const lead = record && project.countInBars > 0 ? countIn(score, from, project.countInBars) : null;
     // Vor dem Vorzähler ein Schlag Luft, damit die Amsel den Auftakt geben kann.
-    this.upbeat = countIn > 0 ? Math.max(LEAD, (meter.beats[meter.beats.length - 1] * 60) / project.bpm) : LEAD;
-    const startFrame = Math.round((ctx.currentTime + this.upbeat + countIn) * ctx.sampleRate);
+    this.upbeat = lead ? Math.max(LEAD, lead.lastBeat) : LEAD;
+    const startFrame = Math.round((ctx.currentTime + this.upbeat + (lead?.seconds ?? 0)) * ctx.sampleRate);
     const startTime = startFrame / ctx.sampleRate;
     this.origin = startTime - from;
     this.loop = loop ?? null;
@@ -275,8 +274,10 @@ export class StudioEngine {
     }
 
     const always = project.click === 'immer';
-    if (always || (record && project.click === 'vorzaehler' && countIn > 0)) {
-      this.startClick(ctx, project, record?.sound ?? 'holz', startFrame, countIn, from, always);
+    const counted = lead && project.click !== 'aus' ? lead.ticks : [];
+    if (always || counted.length) {
+      const list = always ? [...counted, ...this.ahead(project, from, loop)] : counted;
+      this.startClick(ctx, list, record?.sound ?? 'holz', startFrame);
     }
 
     if (record && capture) {
@@ -297,21 +298,24 @@ export class StudioEngine {
     return out;
   }
 
-  private startClick(ctx: AudioContext, project: Project, sound: Sound, startFrame: number, countIn: number, from: number, always: boolean) {
-    const meter = meterById(project.meter);
-    const bar = barSeconds(project.bpm, meter);
-    // Mitten im Stück beginnt der Klick beim nächsten vollen Takt.
-    const offset = countIn > 0 ? -countIn : Math.ceil(from / bar - 1e-6) * bar - from;
+  /** Die Klicks ab `from` für die nächste halbe Stunde, Zeiten relativ zu `from`. */
+  private ahead(project: Project, from: number, loop?: { from: number; to: number }): Tick[] {
+    const horizon = 1800;
+    if (!loop) {
+      return ticks(compile(project, from + horizon), from, from + horizon).map((t) => ({ ...t, time: t.time - from }));
+    }
+    const length = loop.to - loop.from;
+    const round = ticks(compile(project, loop.to), loop.from, loop.to);
+    return Array.from({ length: Math.ceil(horizon / length) }, (_, i) => round.map((t) => ({ ...t, time: t.time - loop.from + i * length }))).flat();
+  }
+
+  private startClick(ctx: AudioContext, list: Tick[], sound: Sound, startFrame: number) {
     const click = new AudioWorkletNode(ctx, 'click', { numberOfInputs: 0, outputChannelCount: [1] });
     click.connect(ctx.destination);
     click.port.postMessage({
-      type: 'start',
-      run: 1,
-      bpm: project.bpm,
-      pattern: buildPattern(meter, defaultLevels(meter)),
+      type: 'list',
+      ticks: list.map((t) => ({ frame: startFrame + t.time * ctx.sampleRate, level: t.level })),
       sound: sound === 'stumm' ? 'holz' : sound,
-      at: startFrame + offset * ctx.sampleRate,
-      until: always ? undefined : startFrame,
     });
     this.click = click;
   }

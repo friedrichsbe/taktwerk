@@ -7,7 +7,7 @@ import { recover } from './journal';
 import { activeTake, duration, newProject, TEMPLATES, type Project } from './model';
 import { ProjectScreen } from './ProjectScreen';
 import { collectGarbage, keepStorage, listProjects, removeProject, saveAudio, saveProject } from './store';
-import { formatTime } from './transport';
+import { formatTime } from './score';
 
 const megabytes = (bytes: number) => `${Math.max(0.1, bytes / 1e6).toFixed(1).replace('.', ',')} MB`;
 
@@ -177,7 +177,7 @@ export function StudioScreen({ active }: { active: boolean }) {
                       {project.tracks.map((t) => (
                         <InstrumentIcon key={t.id} instrument={t.instrument} />
                       ))}
-                      {project.meter.split(' ')[0]} · {project.bpm} bpm
+                      {project.sections ? 'mit Ablauf' : `${project.meter.split(' ')[0]} · ${project.bpm} bpm`}
                     </span>
                   </button>
                 </li>

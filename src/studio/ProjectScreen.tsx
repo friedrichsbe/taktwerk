@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { microphoneProblem } from '../audio/mic';
 import type { Sound } from '../audio/metronome';
 import { Drawer } from '../Drawer';
 import { addPractice } from '../heft/practice';
 import { loadSettings, saveSettings } from '../settings';
 import { Amsel } from '../takt/Amsel';
-import { meterById, METERS } from '../takt/meters';
+import { METERS } from '../takt/meters';
 import { clampBpm } from '../takt/tempo';
 import { StudioEngine, type Recording } from './engine';
 import { DEFAULT_ROOM_AMOUNT, PRESETS, ROOMS, toneOf } from './stage';
@@ -15,7 +15,8 @@ import { InstrumentIcon, INSTRUMENTS } from './InstrumentIcon';
 import { startJournal } from './journal';
 import { activeTake, duration, isClipped, newId, newTrack, peaksOf, takeEnd, toInt16, type ClickMode, type Project, type Take, type Track } from './model';
 import { loadAudio, saveAudio, saveProject } from './store';
-import { barSeconds, formatTime, positionAtTime } from './transport';
+import { barAt, compile, countIn, endOf, formatTime, positionIn, snap, type Score } from './score';
+import { ScoreEditor } from './ScoreEditor';
 import { Waveform } from './Waveform';
 
 const MAX_TRACKS = 8;
@@ -27,7 +28,7 @@ const CLICK_MODES: { id: ClickMode; label: string }[] = [
 const DEVICE_DEFAULTS = { latencyMs: null as number | null };
 
 type Mode = 'stopped' | 'playing' | 'countin' | 'recording' | 'measuring';
-type Panel = { kind: 'piece' } | { kind: 'stage' } | { kind: 'export' } | { kind: 'loop' } | { kind: 'track'; id: string } | null;
+type Panel = { kind: 'piece' } | { kind: 'stage' } | { kind: 'score' } | { kind: 'export' } | { kind: 'loop' } | { kind: 'track'; id: string } | null;
 
 const megabytes = (bytes: number) => `${Math.max(0.1, bytes / 1e6).toFixed(1).replace('.', ',')} MB`;
 const pan = (value: number) => (Math.abs(value) < 0.05 ? 'Mitte' : `${value < 0 ? 'L' : 'R'} ${Math.round(Math.abs(value) * 100)}`);
@@ -58,19 +59,30 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
 
   const engine = useRef<StudioEngine | null>(null);
   engine.current ??= new StudioEngine();
-  const live = useRef({ project, mode, armed, cursor, active });
-  live.current = { project, mode, armed, cursor, active };
   const recordFrom = useRef(0);
   const journal = useRef<ReturnType<typeof startJournal> | null>(null);
 
   const playhead = useRef<HTMLDivElement>(null);
   const clock = useRef<HTMLSpanElement>(null);
   const level = useRef<HTMLElement>(null);
+  const where = useRef<HTMLParagraphElement>(null);
+  const stageLevel = useRef<HTMLElement>(null);
 
-  const bar = barSeconds(project.bpm, meterById(project.meter));
-  const length = Math.max(8, bars, Math.ceil(duration(project) / bar - 1e-6)) * bar;
+  const recorded = duration(project);
+  const score = useMemo(
+    () => compile(project, recorded, Math.max(8, bars, loop.on ? loop.to : 0)),
+    [project.bpm, project.meter, project.sections, recorded, bars, loop.on, loop.to],
+  );
+  const length = endOf(score);
   const hasAudio = project.tracks.some((t) => activeTake(t));
-  const loopRange = loop.on ? { from: (loop.from - 1) * bar, to: loop.to * bar } : undefined;
+  /** Wo das Stück aufhört: beim Ende der Aufnahmen oder des Ablaufs, je nachdem, was länger ist. */
+  const end = Math.max(recorded, project.sections ? score.bars[score.written - 1].time + score.bars[score.written - 1].seconds : 0);
+  const barStart = (index: number) => score.bars[index]?.time ?? length;
+  const loopRange = loop.on ? { from: barStart(loop.from - 1), to: barStart(loop.to) } : undefined;
+  /** Ab wann beim Abspielen Schluss ist: nach Aufnahmen mit etwas Ausklang, am Ende des Ablaufs ohne weitere Eins. */
+  const stopAt = end > recorded ? end - 0.02 : end + 0.3;
+  const live = useRef({ project, mode, armed, cursor, active, score, end, stopAt });
+  live.current = { project, mode, armed, cursor, active, score, end, stopAt };
 
   /**
    * Jede Änderung wird sofort gespeichert. Nicht erst in React: Wer beim Aufnehmen auf
@@ -226,9 +238,12 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
   useEffect(() => {
     const e = engine.current!;
     e.onLevel = (peak) => {
-      if (!level.current) return;
-      level.current.style.width = `${Math.min(100, Math.sqrt(peak) * 100)}%`;
-      level.current.className = peak > 0.98 ? 'clip' : '';
+      // Zwei Anzeigen: unten in der Partitur und auf der Bühne, wenn die Amsel sie verdeckt.
+      for (const bar of [level.current, stageLevel.current]) {
+        if (!bar) continue;
+        bar.style.width = `${Math.min(100, Math.sqrt(peak) * 100)}%`;
+        bar.className = peak > 0.98 ? 'clip' : '';
+      }
     };
     e.onAudio = (chunk, rate) => journal.current?.add(chunk, rate);
     e.onInterrupted = () => stop();
@@ -267,10 +282,12 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
   useEffect(() => {
     let frame = 0;
     const draw = (seconds: number) => {
+      const at = positionIn(score, Math.max(0, seconds));
       if (playhead.current) playhead.current.style.left = `${Math.min(100, (Math.max(0, seconds) / length) * 100)}%`;
-      if (clock.current) {
-        const { bar: number, unit } = positionAtTime(Math.max(0, seconds), project.bpm, project.meter);
-        clock.current.textContent = `${formatTime(seconds)} · Takt ${number + 1}.${(unit ?? 0) + 1}`;
+      if (clock.current) clock.current.textContent = `${formatTime(seconds)} · Takt ${at.bar + 1}.${(at.unit ?? 0) + 1}`;
+      if (where.current) {
+        const name = project.sections?.[at.section]?.name;
+        where.current.textContent = `${name ? `${name} · ` : ''}Takt ${at.bar + 1}${at.fermata ? ' 𝄐' : ''}`;
       }
     };
     const loopDraw = () => {
@@ -282,8 +299,8 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
           live.current.mode = 'recording';
           setMode('recording');
         }
-        if (current === 'recording' && position > length - bar) setBars(Math.ceil(position / bar) + 4);
-        if (current === 'playing' && !loop.on && position > duration(live.current.project) + 0.3) {
+        if (current === 'recording' && position > score.bars[score.bars.length - 1].time) setBars(score.bars.length + 4);
+        if (current === 'playing' && !loop.on && live.current.end > 0 && position > live.current.stopAt) {
           stop().then(() => setCursor(0));
         }
         draw(current === 'countin' ? recordFrom.current : position);
@@ -292,17 +309,21 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
     };
     loopDraw();
     return () => cancelAnimationFrame(frame);
-  }, [length, project.bpm, project.meter, loop.on, stop]);
+  }, [score, length, project.sections, loop.on, stop]);
 
-  const countInPosition = useCallback(() => {
+  /** Für die Amsel: Vorzähler samt stillem Auftakt, danach der Schlag im Stück. */
+  const conducted = useCallback(() => {
     const position = engine.current!.position();
     if (position === null) return null;
-    const { bpm, meter, countInBars } = live.current.project;
+    const { score, project, mode } = live.current;
     const seconds = position - recordFrom.current;
-    const early = -countInBars * barSeconds(bpm, meterById(meter)) - seconds;
+    if (mode !== 'countin' || seconds >= 0 || project.countInBars === 0) return positionIn(score, Math.max(0, position));
+    const lead = countIn(score, recordFrom.current, project.countInBars);
+    const beats: Score = { bars: [lead.bar], written: 1 };
+    const early = -lead.seconds - seconds;
     // Noch vor dem ersten Schlag: der stille Auftakt.
-    if (early > 0) return { ...positionAtTime(0, bpm, meter), beat: -1, unit: -1, t: Math.max(0, 1 - early / engine.current!.upbeat) };
-    return positionAtTime(seconds, bpm, meter);
+    if (early > 0) return { ...positionIn(beats, 0), beat: -1, unit: -1, t: Math.max(0, 1 - early / engine.current!.upbeat) };
+    return positionIn(beats, (seconds + lead.seconds) % lead.bar.seconds);
   }, []);
   const onCount = useCallback((unit: number) => setCount(unit + 1), []);
 
@@ -341,8 +362,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
     const box = event.currentTarget.getBoundingClientRect();
     const seconds = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * length;
     // Auf ganze Schläge einrasten, so beginnt eine Aufnahme sauber.
-    const beat = 60 / project.bpm;
-    const snapped = Math.round(seconds / beat) * beat;
+    const snapped = snap(score, seconds);
     if (event.type === 'pointerdown') event.currentTarget.setPointerCapture(event.pointerId);
     if (mode === 'playing' && event.type === 'pointermove') return;
     seek(snapped);
@@ -350,7 +370,9 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
 
   const recording = mode === 'countin' || mode === 'recording';
   const busyAudio = recording || mode === 'measuring';
-  const barCount = Math.round(length / bar);
+  const barCount = score.bars.length;
+  const conducting = mode === 'countin' || (project.conductor === true && (mode === 'playing' || mode === 'recording'));
+  const audible = hasAudio || !!project.sections || project.conductor === true || project.click === 'immer';
   const track = panel?.kind === 'track' ? project.tracks.find((t) => t.id === panel.id) : undefined;
   const sizes = panel?.kind === 'export' ? exportSizes(project) : null;
 
@@ -363,7 +385,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
         <button className="piece" onClick={() => setPanel({ kind: 'piece' })} disabled={busyAudio}>
           <strong>{project.title}</strong>
           <span>
-            {project.meter} · {project.bpm} bpm · Stimmen: {project.tracks.length}
+            {project.sections ? `Ablauf: ${score.written} Takte` : `${project.meter} · ${project.bpm} bpm`} · Stimmen: {project.tracks.length}
           </span>
         </button>
         <button className="takeaway" onClick={() => setPanel({ kind: 'export' })} disabled={busyAudio}>
@@ -381,15 +403,27 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
         <div className="ruler">
           <span className="ruler-head">Takt</span>
           <div className="ruler-bars" onPointerDown={scrub} onPointerMove={scrub}>
-            {Array.from({ length: barCount }, (_, i) =>
-              i % (barCount > 40 ? 8 : 4) === 0 ? (
-                <b key={i} style={{ left: `${(i / barCount) * 100}%` }}>
+            {score.bars.map((bar, i) => {
+              const left = `${(bar.time / length) * 100}%`;
+              // Mit Ablauf stehen die Probenbuchstaben da, sonst jede vierte Taktzahl.
+              if (project.sections) {
+                const starts = i < score.written && bar.section !== score.bars[i - 1]?.section;
+                return starts ? (
+                  <b key={i} style={{ left }}>
+                    {project.sections[bar.section].name}
+                  </b>
+                ) : (
+                  <i key={i} style={{ left }} />
+                );
+              }
+              return i % (barCount > 40 ? 8 : 4) === 0 ? (
+                <b key={i} style={{ left }}>
                   {i + 1}
                 </b>
               ) : (
-                <i key={i} style={{ left: `${(i / barCount) * 100}%` }} />
-              ),
-            )}
+                <i key={i} style={{ left }} />
+              );
+            })}
             {loopRange && (
               <span className="loop-range" style={{ left: `${(loopRange.from / length) * 100}%`, width: `${((loopRange.to - loopRange.from) / length) * 100}%` }} />
             )}
@@ -450,6 +484,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
                 + Stimme
               </button>
             )}
+            <button onClick={() => setPanel({ kind: 'score' })}>Ablauf</button>
             <button onClick={() => setPanel({ kind: 'stage' })}>Bühne und Raum</button>
           </div>
         )}
@@ -469,8 +504,8 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
           <button
             className="play"
             aria-label={mode === 'playing' ? 'Anhalten' : 'Abspielen'}
-            onClick={() => (mode === 'playing' ? stop() : play(cursor >= duration(project) ? 0 : cursor))}
-            disabled={busyAudio || !hasAudio}
+            onClick={() => (mode === 'playing' ? stop() : play(end > 0 && cursor >= end - 0.05 ? 0 : cursor))}
+            disabled={busyAudio || !audible}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d={mode === 'playing' ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M7 4l13 8-13 8z'} />
@@ -491,11 +526,22 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
         </div>
       </div>
 
-      {mode === 'countin' && (
+      {conducting && (
         <div className="countin">
-          <p aria-live="assertive">{count > 0 ? count : '\u00a0'}</p>
-          <Amsel running getPosition={countInPosition} onUnit={onCount} />
-          <button onClick={() => stop()}>Abbrechen</button>
+          {mode === 'countin' ? (
+            <p className="count" aria-live="assertive">
+              {count > 0 ? count : '\u00a0'}
+            </p>
+          ) : (
+            <p className="where" ref={where} />
+          )}
+          <Amsel running getPosition={conducted} onUnit={onCount} />
+          {mode === 'recording' && (
+            <div className="meterbar" aria-hidden="true">
+              <i ref={stageLevel} />
+            </div>
+          )}
+          <button onClick={() => stop()}>{mode === 'countin' ? 'Abbrechen' : mode === 'recording' ? 'Aufnahme beenden' : 'Anhalten'}</button>
         </div>
       )}
 
@@ -618,6 +664,12 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
         </Drawer>
       )}
 
+      {panel?.kind === 'score' && (
+        <Drawer title="Ablauf" onClose={() => setPanel(null)}>
+          <ScoreEditor project={project} hasAudio={hasAudio} change={change} destroy={destroy} />
+        </Drawer>
+      )}
+
       {panel?.kind === 'stage' && (
         <Drawer title="Bühne und Raum" onClose={() => setPanel(null)}>
           <p className="hint">Zieh die Stimmen an ihren Platz. Wer hinten sitzt, klingt leiser und halliger.</p>
@@ -661,33 +713,39 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
             <span>Titel</span>
             <input value={project.title} maxLength={80} onChange={(e) => change((p) => ({ ...p, title: e.target.value }))} />
           </label>
-          <div className="pair">
-            <label className="field">
-              <span>Tempo</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                defaultValue={project.bpm}
-                disabled={hasAudio}
-                onBlur={(e) => {
-                  const bpm = clampBpm(Number(e.target.value) || project.bpm);
-                  e.target.value = String(bpm);
-                  change((p) => ({ ...p, bpm }));
-                }}
-              />
-            </label>
-            <label className="field">
-              <span>Takt</span>
-              <select value={project.meter} disabled={hasAudio} onChange={(e) => change((p) => ({ ...p, meter: e.target.value }))}>
-                {METERS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {hasAudio && <p className="hint">Tempo und Takt stehen fest, sobald etwas aufgenommen ist.</p>}
+          {project.sections ? (
+            <p className="hint">Tempo und Takt kommen aus dem Ablauf.</p>
+          ) : (
+            <>
+              <div className="pair">
+                <label className="field">
+                  <span>Tempo</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    defaultValue={project.bpm}
+                    disabled={hasAudio}
+                    onBlur={(e) => {
+                      const bpm = clampBpm(Number(e.target.value) || project.bpm);
+                      e.target.value = String(bpm);
+                      change((p) => ({ ...p, bpm }));
+                    }}
+                  />
+                </label>
+                <label className="field">
+                  <span>Takt</span>
+                  <select value={project.meter} disabled={hasAudio} onChange={(e) => change((p) => ({ ...p, meter: e.target.value }))}>
+                    {METERS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {hasAudio && <p className="hint">Tempo und Takt stehen fest, sobald etwas aufgenommen ist.</p>}
+            </>
+          )}
 
           <h3>Vorzähler</h3>
           <div className="choices" role="group" aria-label="Vorzähler">
@@ -757,7 +815,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
               onClick={() => {
                 if (mode === 'playing') stop();
                 setLoop((l) => ({ ...l, on: !l.on }));
-                setCursor((loop.from - 1) * bar);
+                setCursor(compile(project, 0, loop.from).bars[loop.from - 1].time);
                 setPanel(null);
               }}
             >

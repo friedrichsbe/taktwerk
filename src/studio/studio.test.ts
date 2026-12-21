@@ -5,7 +5,6 @@ import { packAll, packProject, unpackAll, unpackProject } from './bundle';
 import { concat } from './journal';
 import { makeChirp, measureLatency } from './latency';
 import { audibleTracks, duration, limit, newProject, peaksOf, isClipped, resample, takeStart, toInt16, type Take } from './model';
-import { formatTime, positionAtTime } from './transport';
 import { decodeWav, encodeWav } from './wav';
 
 const take = (id: string, frames: number, extra: Partial<Take> = {}): Take => ({
@@ -152,23 +151,5 @@ describe('Einmessen', () => {
 
   test('gibt zu, wenn nichts zu hören war', () => {
     expect(measureLatency(new Float32Array(100000), makeChirp(48000), [0, 24000], 48000)).toEqual({ ok: false, found: 0 });
-  });
-});
-
-describe('Zeit im Stück', () => {
-  test('rechnet Sekunden in Takt und Schlag um, auch im Vorzähler', () => {
-    expect(positionAtTime(0, 120, '4/4')).toMatchObject({ bar: 0, beat: 0, t: 0 });
-    expect(positionAtTime(2.75, 120, '4/4')).toMatchObject({ bar: 1, beat: 1, t: 0.5 });
-    expect(positionAtTime(-0.5, 120, '4/4')).toMatchObject({ bar: -1, beat: 3, t: 0 });
-  });
-
-  test('kennt ungleich lange Schläge', () => {
-    // 7/8 bei 120 Achteln: 0,5 s je Achtel.
-    expect(positionAtTime(2.5, 120, '7/8 2+2+3')).toMatchObject({ beat: 2, beats: 3, unit: 5 });
-    expect(positionAtTime(2.5, 120, '7/8 2+2+3').t).toBeCloseTo(1 / 3);
-  });
-
-  test('schreibt die Zeit', () => {
-    expect([formatTime(0), formatTime(75.9), formatTime(-3)]).toEqual(['0:00', '1:15', '0:00']);
   });
 });

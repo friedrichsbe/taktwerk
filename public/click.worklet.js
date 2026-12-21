@@ -51,6 +51,7 @@ class Click extends AudioWorkletProcessor {
         this.pattern = data.pattern;
         this.sound = data.sound;
         this.pending = null;
+        this.list = null;
         this.index = 0;
         this.age = Infinity;
         // Ein stiller Auftakt vor der ersten Eins, so lang wie der letzte Schlag des Takts.
@@ -69,6 +70,15 @@ class Click extends AudioWorkletProcessor {
           span: last.span,
           framesPerBeat: lead,
         });
+      } else if (data.type === 'list') {
+        // Das Studio gibt jeden Klick mit seinem Frame vor, so auch Taktwechsel und gleitendes Tempo.
+        this.list = data.ticks;
+        this.sound = data.sound;
+        this.index = 0;
+        this.age = Infinity;
+        this.running = true;
+        this.until = Infinity;
+        this.next = this.list.length ? this.list[0].frame : Infinity;
       } else if (data.type === 'set') {
         // Gilt ab dem nächsten dirigierten Schlag, der laufende bleibt, wie er ist.
         this.pending = data;
@@ -83,7 +93,15 @@ class Click extends AudioWorkletProcessor {
     return (sampleRate * 60) / this.bpm;
   }
 
+  tick() {
+    this.age = 0;
+    this.level = this.list[this.index].level;
+    this.index++;
+    this.next = this.index < this.list.length ? this.list[this.index].frame : Infinity;
+  }
+
   step(frame) {
+    if (this.list) return this.tick();
     let step = this.pattern.steps[this.index];
     if (step.beat >= 0 && this.pending) {
       const { bpm, pattern, sound } = this.pending;

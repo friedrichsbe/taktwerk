@@ -1,5 +1,6 @@
 // Was ein Stück ist, und die Rechnungen dazu. Ohne Browser-APIs, damit alles testbar bleibt.
 
+import type { Section } from './score';
 import type { RoomId, Tone } from './stage';
 
 export type Instrument = 'trompete' | 'gitarre' | 'andere';
@@ -44,6 +45,10 @@ export interface Project {
   countInBars: number;
   click: ClickMode;
   note?: string;
+  /** Ablauf mit Taktwechseln; ohne ihn gelten `bpm` und `meter` durchgehend. */
+  sections?: Section[];
+  /** Die Amsel dirigiert beim Spielen und Aufnehmen sichtbar mit. */
+  conductor?: boolean;
   room?: RoomId;
   /** Wie viel Hall, 0 bis 1. */
   roomAmount?: number;

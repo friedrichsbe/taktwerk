@@ -124,4 +124,12 @@ describe('Click-Worklet', () => {
     processor.port.onmessage({ data: { type: 'stop' } });
     expect(Math.max(...render(processor, 2).map(Math.abs))).toBe(0);
   });
+
+  test('spielt eine vorgegebene Liste aufs Sample genau', () => {
+    scope.currentFrame = 0;
+    const processor = new Click();
+    const frames = [4800, 19200, 26400.4, 72000];
+    processor.port.onmessage({ data: { type: 'list', ticks: frames.map((frame) => ({ frame, level: 2 })), sound: 'holz' } });
+    near(onsets(render(processor, 2)), frames);
+  });
 });

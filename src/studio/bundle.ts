@@ -4,6 +4,7 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { meterById } from '../takt/meters';
 import { clampBpm } from '../takt/tempo';
 import { newId, type Project, type Take, type Track } from './model';
+import type { Section } from './score';
 import { PRESETS, ROOMS, type Tone } from './stage';
 import { decodeWav, encodeWav } from './wav';
 
@@ -37,6 +38,20 @@ function tone(value: any): Tone | undefined {
   if (!preset) return undefined;
   const db = (v: unknown) => number(v, 0, -12, 12);
   return { preset: preset.id, low: db(value.low), mid: db(value.mid), high: db(value.high), cut: value.cut === true };
+}
+
+function sections(value: unknown): Section[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  return value.slice(0, 60).map((raw: any, i) => ({
+    id: newId(),
+    name: text(raw?.name, String(i + 1)).slice(0, 12),
+    bars: Math.round(number(raw?.bars, 8, 1, 200)),
+    meter: meterById(String(raw?.meter)).id,
+    bpm: clampBpm(number(raw?.bpm, 92, 20, 300)),
+    ramp: raw?.ramp === true,
+    fermata: Math.round(number(raw?.fermata, 0, 0, 8)),
+    repeat: raw?.repeat === true,
+  }));
 }
 
 /**
@@ -107,6 +122,8 @@ export function unpackProject(bytes: Uint8Array): { project: Project; audio: Map
     room: ROOMS.find((r) => r.id === raw.room)?.id,
     roomAmount: typeof raw.roomAmount === 'number' ? number(raw.roomAmount, 0.35, 0, 1) : undefined,
     effects: raw.effects === false ? false : undefined,
+    sections: sections(raw.sections),
+    conductor: raw.conductor === true ? true : undefined,
     createdAt: number(raw.createdAt, Date.now(), 0, 1e14),
     updatedAt: Date.now(),
     tracks,
