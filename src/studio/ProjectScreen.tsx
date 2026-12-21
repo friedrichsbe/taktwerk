@@ -53,8 +53,8 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
 
   const engine = useRef<StudioEngine | null>(null);
   engine.current ??= new StudioEngine();
-  const live = useRef({ project, mode, armed, cursor });
-  live.current = { project, mode, armed, cursor };
+  const live = useRef({ project, mode, armed, cursor, active });
+  live.current = { project, mode, armed, cursor, active };
   const recordFrom = useRef(0);
 
   const playhead = useRef<HTMLDivElement>(null);
@@ -181,6 +181,8 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
     window.dispatchEvent(new Event('taktwerk:silence'));
     try {
       await ensureLoaded(live.current.project);
+      // Schon wieder in einem anderen Bereich? Dann nicht heimlich aufnehmen.
+      if (!live.current.active) return;
       recordFrom.current = live.current.cursor;
       const settings = loadSettings('takt', { sound: 'holz' });
       setCount(0);

@@ -37,6 +37,8 @@ export class StudioEngine {
   private buffers = new Map<string, AudioBuffer>();
   private origin = 0; // Audio-Zeit, zu der Sekunde 0 des Stücks klingt
   private playing = false;
+  /** Zählt jeden Start und Stopp: Wer unterwegs überholt wurde, fängt nicht mehr an. */
+  private generation = 0;
   /** Sekunden zwischen „Los“ und dem ersten Ton. */
   upbeat = LEAD;
   private loop: { from: number; to: number } | null = null;
@@ -118,11 +120,17 @@ export class StudioEngine {
   ) {
     if (record) loop = undefined;
     if (loop) from = loop.from;
+    const generation = ++this.generation;
     const ctx = await this.context();
     this.halt();
     let capture: Capture | null = null;
     if (record) capture = await this.openCapture(ctx);
     await ctx.resume();
+    // Inzwischen abgebrochen (etwa während Android nach dem Mikrofon fragt)?
+    if (generation !== this.generation) {
+      if (capture) this.release(capture);
+      return;
+    }
 
     const meter = meterById(project.meter);
     const countIn = record ? project.countInBars * barSeconds(project.bpm, meter) : 0;
@@ -236,6 +244,7 @@ export class StudioEngine {
 
   /** Hält an und gibt zurück, was aufgenommen wurde. */
   async stop(): Promise<Recording | null> {
+    this.generation++;
     this.halt();
     const capture = this.capture;
     this.capture = null;
@@ -243,9 +252,7 @@ export class StudioEngine {
     capture.node.port.postMessage({ type: 'stop' });
     // Ist der Audio-Thread gerade angehalten (Anruf), nicht ewig warten.
     await Promise.race([capture.finished, new Promise((resolve) => setTimeout(resolve, 800))]);
-    closeStream(capture.stream);
-    capture.source.disconnect();
-    capture.node.disconnect();
+    this.release(capture);
     const samples = new Float32Array(capture.chunks.reduce((sum, c) => sum + c.length, 0));
     let offset = 0;
     for (const chunk of capture.chunks) {
@@ -286,10 +293,14 @@ export class StudioEngine {
       }
       return measureLatency(recording, chirp, starts, rate);
     } finally {
-      closeStream(capture.stream);
-      capture.source.disconnect();
-      capture.node.disconnect();
+      this.release(capture);
     }
+  }
+
+  private release(capture: Capture) {
+    closeStream(capture.stream);
+    capture.source.disconnect();
+    capture.node.disconnect();
   }
 
   async close() {
