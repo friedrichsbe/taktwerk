@@ -4,6 +4,7 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { meterById } from '../takt/meters';
 import { clampBpm } from '../takt/tempo';
 import { newId, type Project, type Take, type Track } from './model';
+import { PRESETS, ROOMS, type Tone } from './stage';
 import { decodeWav, encodeWav } from './wav';
 
 export interface Audio {
@@ -30,6 +31,13 @@ export function packProject(project: Project, audio: Map<string, Audio>): Uint8A
 const text = (value: unknown, fallback: string) => (typeof value === 'string' && value.trim() ? value.slice(0, 80) : fallback);
 const number = (value: unknown, fallback: number, min: number, max: number) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+
+function tone(value: any): Tone | undefined {
+  const preset = PRESETS.find((p) => p.id === value?.preset);
+  if (!preset) return undefined;
+  const db = (v: unknown) => number(v, 0, -12, 12);
+  return { preset: preset.id, low: db(value.low), mid: db(value.mid), high: db(value.high), cut: value.cut === true };
+}
 
 /**
  * Liest eine Sicherung. Alles aus der Datei wird geprüft und bekommt neue Kennungen,
@@ -81,6 +89,8 @@ export function unpackProject(bytes: Uint8Array): { project: Project; audio: Map
       pan: number(track?.pan, 0, -1, 1),
       mute: track?.mute === true,
       solo: track?.solo === true,
+      tone: tone(track?.tone),
+      depth: typeof track?.depth === 'number' ? number(track.depth, 0.3, 0, 1) : undefined,
       takes,
       activeTake: active ?? takes.at(-1)?.id ?? null,
     };
@@ -94,6 +104,9 @@ export function unpackProject(bytes: Uint8Array): { project: Project; audio: Map
     countInBars: Math.round(number(raw.countInBars, 1, 0, 2)),
     click: ['aus', 'immer'].includes(raw.click) ? raw.click : 'vorzaehler',
     note: typeof raw.note === 'string' ? raw.note.slice(0, 2000) : '',
+    room: ROOMS.find((r) => r.id === raw.room)?.id,
+    roomAmount: typeof raw.roomAmount === 'number' ? number(raw.roomAmount, 0.35, 0, 1) : undefined,
+    effects: raw.effects === false ? false : undefined,
     createdAt: number(raw.createdAt, Date.now(), 0, 1e14),
     updatedAt: Date.now(),
     tracks,

@@ -1,5 +1,7 @@
 // Was ein Stück ist, und die Rechnungen dazu. Ohne Browser-APIs, damit alles testbar bleibt.
 
+import type { RoomId, Tone } from './stage';
+
 export type Instrument = 'trompete' | 'gitarre' | 'andere';
 export type ClickMode = 'aus' | 'vorzaehler' | 'immer';
 
@@ -26,6 +28,10 @@ export interface Track {
   pan: number;
   mute: boolean;
   solo: boolean;
+  /** Klang der Stimme; fehlt = roh. */
+  tone?: Tone;
+  /** Platz auf der Bühne: 0 ganz vorn, 1 hinten. */
+  depth?: number;
   takes: Take[];
   activeTake: string | null;
 }
@@ -38,6 +44,11 @@ export interface Project {
   countInBars: number;
   click: ClickMode;
   note?: string;
+  room?: RoomId;
+  /** Wie viel Hall, 0 bis 1. */
+  roomAmount?: number;
+  /** Auf `false` klingt alles trocken, die Einstellungen bleiben. */
+  effects?: boolean;
   createdAt: number;
   updatedAt: number;
   tracks: Track[];
@@ -78,12 +89,6 @@ export const takeEnd = (take: Take) => takeStart(take) + take.frames / take.samp
 /** Länge des Stücks: bis zum Ende des längsten aktiven Takes. */
 export function duration(project: Project): number {
   return Math.max(0, ...project.tracks.map((t) => activeTake(t)).map((take) => (take ? takeEnd(take) : 0)));
-}
-
-/** Gleiche Lautheit über das ganze Panorama. */
-export function panGains(pan: number): [number, number] {
-  const angle = ((Math.max(-1, Math.min(1, pan)) + 1) * Math.PI) / 4;
-  return [Math.cos(angle), Math.sin(angle)];
 }
 
 export function peaksOf(samples: Float32Array | Int16Array, buckets = 240): number[] {
@@ -127,37 +132,11 @@ export function toInt16(samples: Float32Array): Int16Array {
   return out;
 }
 
-export interface Voice {
-  samples: Int16Array;
-  /** Erstes Frame im Stück; negativ schneidet den Anfang ab. */
-  offset: number;
-  volume: number;
-  pan: number;
-}
-
-/** Mischt die Stimmen zu Stereo. Würde es übersteuern, wird das Ganze leiser gemacht. */
-export function mixdown(voices: Voice[], frames: number): [Float32Array, Float32Array] {
-  const left = new Float32Array(frames);
-  const right = new Float32Array(frames);
-  for (const voice of voices) {
-    const [l, r] = panGains(voice.pan);
-    const gainL = (voice.volume * l) / 32768;
-    const gainR = (voice.volume * r) / 32768;
-    const from = Math.max(0, -voice.offset);
-    const to = Math.min(voice.samples.length, frames - voice.offset);
-    for (let i = from; i < to; i++) {
-      left[i + voice.offset] += voice.samples[i] * gainL;
-      right[i + voice.offset] += voice.samples[i] * gainR;
-    }
-  }
+/** Würde die Mischung übersteuern, wird das Ganze leiser gemacht. */
+export function limit(channels: Float32Array[]) {
   let peak = 0;
-  for (let i = 0; i < frames; i++) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
-  if (peak > 0.99) {
-    const gain = 0.99 / peak;
-    for (let i = 0; i < frames; i++) {
-      left[i] *= gain;
-      right[i] *= gain;
-    }
-  }
-  return [left, right];
+  for (const channel of channels) for (let i = 0; i < channel.length; i++) peak = Math.max(peak, Math.abs(channel[i]));
+  if (peak <= 0.99) return;
+  const gain = 0.99 / peak;
+  for (const channel of channels) for (let i = 0; i < channel.length; i++) channel[i] *= gain;
 }

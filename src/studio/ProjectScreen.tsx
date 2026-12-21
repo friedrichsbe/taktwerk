@@ -8,6 +8,8 @@ import { Amsel } from '../takt/Amsel';
 import { meterById, METERS } from '../takt/meters';
 import { clampBpm } from '../takt/tempo';
 import { StudioEngine, type Recording } from './engine';
+import { DEFAULT_ROOM_AMOUNT, PRESETS, ROOMS, toneOf } from './stage';
+import { StagePlan } from './StagePlan';
 import { exportBackup, exportMix, exportSizes, exportStems } from './export';
 import { InstrumentIcon, INSTRUMENTS } from './InstrumentIcon';
 import { startJournal } from './journal';
@@ -25,7 +27,7 @@ const CLICK_MODES: { id: ClickMode; label: string }[] = [
 const DEVICE_DEFAULTS = { latencyMs: null as number | null };
 
 type Mode = 'stopped' | 'playing' | 'countin' | 'recording' | 'measuring';
-type Panel = { kind: 'piece' } | { kind: 'export' } | { kind: 'loop' } | { kind: 'track'; id: string } | null;
+type Panel = { kind: 'piece' } | { kind: 'stage' } | { kind: 'export' } | { kind: 'loop' } | { kind: 'track'; id: string } | null;
 
 const megabytes = (bytes: number) => `${Math.max(0.1, bytes / 1e6).toFixed(1).replace('.', ',')} MB`;
 const pan = (value: number) => (Math.abs(value) < 0.05 ? 'Mitte' : `${value < 0 ? 'L' : 'R'} ${Math.round(Math.abs(value) * 100)}`);
@@ -434,18 +436,22 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
           </div>
         </div>
 
-        {project.tracks.length < MAX_TRACKS && !busyAudio && (
-          <button
-            className="add-track"
-            onClick={() => {
-              const added = newTrack(`Stimme ${project.tracks.length + 1}`, 'andere');
-              change((p) => ({ ...p, tracks: [...p.tracks, added] }));
-              setArmed(added.id);
-              setPanel({ kind: 'track', id: added.id });
-            }}
-          >
-            + Stimme
-          </button>
+        {!busyAudio && (
+          <div className="score-actions">
+            {project.tracks.length < MAX_TRACKS && (
+              <button
+                onClick={() => {
+                  const added = newTrack(`Stimme ${project.tracks.length + 1}`, 'andere');
+                  change((p) => ({ ...p, tracks: [...p.tracks, added] }));
+                  setArmed(added.id);
+                  setPanel({ kind: 'track', id: added.id });
+                }}
+              >
+                + Stimme
+              </button>
+            )}
+            <button onClick={() => setPanel({ kind: 'stage' })}>Bühne und Raum</button>
+          </div>
         )}
         {hasAudio && mode === 'stopped' && <p className="hint">Beim Aufnehmen Kopfhörer aufsetzen, sonst landen die anderen Stimmen mit im Take.</p>}
       </div>
@@ -529,6 +535,30 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
             <input type="range" min={-100} max={100} step={5} value={Math.round(track.pan * 100)} onChange={(e) => changeTrack(track.id, { pan: Number(e.target.value) / 100 })} />
           </label>
 
+          <h3>Klang</h3>
+          <div className="choices" role="group" aria-label="Klang">
+            {PRESETS.map((preset) => (
+              <button key={preset.id} aria-pressed={toneOf(track).preset === preset.id} onClick={() => changeTrack(track.id, { tone: preset.tone })}>
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          {(['low', 'mid', 'high'] as const).map((band) => (
+            <label key={band} className="slider">
+              <span>
+                {band === 'low' ? 'Tiefen' : band === 'mid' ? 'Mitten' : 'Höhen'} {toneOf(track)[band] > 0 ? '+' : ''}
+                {toneOf(track)[band]}
+              </span>
+              <input type="range" min={-12} max={12} value={toneOf(track)[band]} onChange={(e) => changeTrack(track.id, { tone: { ...toneOf(track), [band]: Number(e.target.value) } })} />
+            </label>
+          ))}
+          <div className="choices">
+            <button aria-pressed={toneOf(track).cut} onClick={() => changeTrack(track.id, { tone: { ...toneOf(track), cut: !toneOf(track).cut } })}>
+              Rumpeln wegschneiden
+            </button>
+          </div>
+          {project.effects === false && <p className="hint">Gerade klingt alles trocken. Umschalten unter „Bühne und Raum“.</p>}
+
           {track.takes.length > 0 && (
             <>
               <h3>Anläufe</h3>
@@ -585,6 +615,43 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
           >
             Stimme entfernen
           </button>
+        </Drawer>
+      )}
+
+      {panel?.kind === 'stage' && (
+        <Drawer title="Bühne und Raum" onClose={() => setPanel(null)}>
+          <p className="hint">Zieh die Stimmen an ihren Platz. Wer hinten sitzt, klingt leiser und halliger.</p>
+          <StagePlan tracks={project.tracks} onPlace={changeTrack} />
+          <h3>Raum</h3>
+          <div className="choices" role="group" aria-label="Raum">
+            {ROOMS.map((room) => (
+              <button key={room.id} aria-pressed={(project.room ?? 'ohne') === room.id} onClick={() => change((p) => ({ ...p, room: room.id, effects: undefined }))}>
+                {room.label}
+              </button>
+            ))}
+          </div>
+          {(project.room ?? 'ohne') !== 'ohne' && (
+            <label className="slider">
+              <span>Hall {Math.round((project.roomAmount ?? DEFAULT_ROOM_AMOUNT) * 100)}</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round((project.roomAmount ?? DEFAULT_ROOM_AMOUNT) * 100)}
+                onChange={(e) => change((p) => ({ ...p, roomAmount: Number(e.target.value) / 100 }))}
+              />
+            </label>
+          )}
+          <div className="choices">
+            <button aria-pressed={project.effects === false} onClick={() => change((p) => ({ ...p, effects: p.effects === false ? undefined : false }))}>
+              Trocken anhören (ohne Klang und Raum)
+            </button>
+          </div>
+          {hasAudio && (
+            <div className="choices">
+              <button onClick={() => (mode === 'playing' ? stop() : play(0))}>{mode === 'playing' ? 'Anhalten' : 'Probehören'}</button>
+            </div>
+          )}
         </Drawer>
       )}
 
@@ -712,7 +779,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
             <li>
               <button onClick={() => run('stems', () => exportStems(project))} disabled={!hasAudio || !!busy}>
                 <strong>Stimmen einzeln</strong>
-                <span>Eine WAV je Stimme, als ZIP · {megabytes(sizes.stems)}</span>
+                <span>Eine WAV je Stimme ohne Klang und Raum, als ZIP · {megabytes(sizes.stems)}</span>
               </button>
             </li>
             <li>

@@ -4,7 +4,7 @@ import { mergeEntries, type Entry } from '../heft/practice';
 import { packAll, packProject, unpackAll, unpackProject } from './bundle';
 import { concat } from './journal';
 import { makeChirp, measureLatency } from './latency';
-import { audibleTracks, duration, mixdown, newProject, panGains, peaksOf, isClipped, resample, takeStart, toInt16, type Take } from './model';
+import { audibleTracks, duration, limit, newProject, peaksOf, isClipped, resample, takeStart, toInt16, type Take } from './model';
 import { formatTime, positionAtTime } from './transport';
 import { decodeWav, encodeWav } from './wav';
 
@@ -41,27 +41,14 @@ describe('Stück', () => {
     expect(duration(project)).toBe(3.5);
   });
 
-  test('Panorama bleibt gleich laut', () => {
-    for (const pan of [-1, -0.3, 0, 0.7, 1]) {
-      const [l, r] = panGains(pan);
-      expect(l * l + r * r).toBeCloseTo(1);
-    }
-    expect(panGains(-1)[1]).toBeCloseTo(0);
-  });
-
-  test('mischt mit Versatz und wird leiser, statt zu übersteuern', () => {
-    const loud = new Int16Array([30000, 30000, 30000]);
-    const [left] = mixdown([{ samples: loud, offset: 1, volume: 1, pan: -1 }], 5);
-    expect([...left].map((v) => Math.round(v * 100) / 100)).toEqual([0, 0.92, 0.92, 0.92, 0]);
-    const [both, right] = mixdown(
-      [
-        { samples: loud, offset: 0, volume: 1, pan: 0 },
-        { samples: loud, offset: -1, volume: 1.5, pan: 0 },
-      ],
-      3,
-    );
-    expect(Math.max(...both, ...right)).toBeCloseTo(0.99);
-    expect(both[2]).toBeLessThan(both[0]);
+  test('macht die ganze Mischung leiser, wenn sie übersteuern würde', () => {
+    const quiet = [new Float32Array([0.5, -0.5])];
+    limit(quiet);
+    expect(quiet[0][0]).toBe(0.5);
+    const loud = [new Float32Array([1.98, 0]), new Float32Array([0, -0.99])];
+    limit(loud);
+    expect(loud[0][0]).toBeCloseTo(0.99);
+    expect(loud[1][1]).toBeCloseTo(-0.495);
   });
 
   test('rechnet andere Abtastraten um', () => {

@@ -294,7 +294,22 @@ main { flex: 1; min-height: 0; }
 .lane-note.rec { color: #b53b20; opacity: 1; }
 .playhead-box { position: absolute; top: 0; bottom: 0; left: 124px; right: 0; pointer-events: none; }
 .playhead { position: absolute; top: 0; bottom: 0; width: 2.5px; margin-left: -1.25px; background: #ee6a4d; }
-.add-track { margin: 12px 14px; min-height: 44px; padding: 0 18px; background: var(--paper-shade); font-weight: 700; border-radius: 16px 20px 14px 22px; }
+.score-actions { display: flex; gap: 10px; flex-wrap: wrap; padding: 12px 14px; }
+.score-actions button { min-height: 44px; padding: 0 18px; background: var(--paper-shade); font-weight: 700; border-radius: 16px 20px 14px 22px; }
+.score-actions button + button { border-radius: 20px 14px 22px 16px; }
+
+/* Die Bühne von oben. Ruhig: nichts bewegt sich, was man nicht selbst schiebt. */
+.stage-plan { position: relative; width: 100%; max-width: 420px; margin: 0 auto 14px; aspect-ratio: 320 / 210; touch-action: none; }
+.stage-plan > svg { display: block; width: 100%; height: 100%; }
+.stage-plan .floor { fill: var(--hill); }
+.stage-plan .row { fill: none; stroke: var(--paper); stroke-opacity: 0.22; stroke-width: 2; stroke-dasharray: 1 9; stroke-linecap: round; }
+.stage-plan .podium { fill: var(--ink); }
+.stage-plan .stick { stroke: var(--paper); stroke-width: 2; stroke-linecap: round; }
+.drawer .seat { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 1px; transform: translate(-50%, -20px); touch-action: none; cursor: grab; }
+.seat i { display: grid; place-items: center; width: 40px; height: 40px; background: var(--paper); border-radius: 48% 52% 46% 54%; }
+.seat:nth-of-type(even) i { border-radius: 53% 47% 55% 45%; }
+.seat .instrument { width: 26px; height: 26px; }
+.seat span { max-width: 72px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 4px; font-size: 10.5px; font-weight: 700; background: var(--ink); color: var(--paper); border-radius: 5px 7px 4px 6px; }
 .score .hint { padding: 0 16px 14px; }
 
 .transport { background: var(--hill); padding: 0 12px 8px; }

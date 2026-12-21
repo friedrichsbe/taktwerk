@@ -6,10 +6,117 @@ import type { Sound } from '../audio/metronome';
 import { buildPattern, defaultLevels, meterById } from '../takt/meters';
 import type { Audio } from './bundle';
 import { makeChirp, measureLatency, type Measurement } from './latency';
-import { activeTake, audibleTracks, takeStart, type Project } from './model';
+import { activeTake, audibleTracks, duration, limit, takeStart, type Project, type Track } from './model';
+import { impulse, ROOMS, roomOf, stripSettings, type RoomId } from './stage';
 import { barSeconds } from './transport';
 
 const LEAD = 0.15; // Vorlauf, damit alles rechtzeitig geplant ist
+/** So lange hält der Kompressor im Browser den Ton zurück. Die Takes starten um so viel früher. */
+const COMP_DELAY = 0.006;
+
+/** Der Weg einer Stimme: Filter, Kompressor, Lautstärke, Platz, Anteil in den Raum. */
+function buildStrip(ctx: BaseAudioContext, wet: AudioNode) {
+  const filter = (type: BiquadFilterType, frequency: number) => new BiquadFilterNode(ctx, { type, frequency, Q: 0.7 });
+  const cut = filter('highpass', 10);
+  const low = filter('lowshelf', 220);
+  const mid = filter('peaking', 1100);
+  const high = filter('highshelf', 3800);
+  const comp = ctx.createDynamicsCompressor();
+  const gain = ctx.createGain();
+  const pan = ctx.createStereoPanner();
+  const delay = ctx.createDelay(0.1);
+  const send = ctx.createGain();
+  cut.connect(low).connect(mid).connect(high).connect(comp).connect(gain).connect(pan).connect(ctx.destination);
+  pan.connect(delay).connect(send).connect(wet);
+
+  return {
+    input: cut as AudioNode,
+    update(project: Project, track: Track, audible: boolean, glide: boolean) {
+      const s = stripSettings(project, track);
+      const set = (param: AudioParam, value: number) => {
+        if (glide) param.setTargetAtTime(value, ctx.currentTime, 0.02);
+        else param.value = value;
+      };
+      set(cut.frequency, s.cutHz);
+      set(low.gain, s.low);
+      set(mid.gain, s.mid);
+      set(high.gain, s.high);
+      set(comp.threshold, s.comp.threshold);
+      set(comp.ratio, s.comp.ratio);
+      set(comp.knee, s.comp.knee);
+      set(comp.attack, s.comp.attack);
+      set(comp.release, s.comp.release);
+      set(gain.gain, audible ? s.gain : 0);
+      set(pan.pan, s.pan);
+      set(send.gain, s.send);
+      set(delay.delayTime, s.delay);
+    },
+    disconnect() {
+      for (const node of [cut, low, mid, high, comp, gain, pan, delay, send]) node.disconnect();
+    },
+  };
+}
+
+/** Ein Raum für alle: Was die Stimmen hineinschicken, kommt als Nachhall heraus. */
+function buildRoom(ctx: BaseAudioContext) {
+  const input = ctx.createGain();
+  let convolver: ConvolverNode | null = null;
+  let current: RoomId = 'ohne';
+  return {
+    input,
+    choose(id: RoomId) {
+      if (id === current) return;
+      current = id;
+      convolver?.disconnect();
+      input.disconnect();
+      convolver = null;
+      const response = impulse(id, ctx.sampleRate);
+      if (!response) return;
+      const buffer = ctx.createBuffer(2, response[0].length, ctx.sampleRate);
+      response.forEach((channel, i) => buffer.getChannelData(i).set(channel));
+      convolver = ctx.createConvolver();
+      convolver.normalize = false;
+      convolver.buffer = buffer;
+      input.connect(convolver).connect(ctx.destination);
+    },
+    disconnect() {
+      input.disconnect();
+      convolver?.disconnect();
+    },
+  };
+}
+
+function toBuffer(ctx: BaseAudioContext, audio: Audio) {
+  const buffer = ctx.createBuffer(1, audio.samples.length, audio.sampleRate);
+  const channel = buffer.getChannelData(0);
+  for (let i = 0; i < audio.samples.length; i++) channel[i] = audio.samples[i] / 32768;
+  return buffer;
+}
+
+/** Die Mischung als Datei, über denselben Weg wie beim Abhören. */
+export async function renderMix(project: Project, load: (takeId: string) => Promise<Audio>, rate: number): Promise<[Float32Array, Float32Array]> {
+  const tail = ROOMS.find((r) => r.id === roomOf(project))?.seconds ?? 0;
+  const lead = Math.round(COMP_DELAY * rate);
+  const frames = Math.max(1, Math.ceil((duration(project) + tail) * rate));
+  const ctx = new OfflineAudioContext(2, frames + lead, rate);
+  const room = buildRoom(ctx);
+  room.choose(roomOf(project));
+  for (const track of audibleTracks(project.tracks)) {
+    const take = activeTake(track);
+    if (!take) continue;
+    const strip = buildStrip(ctx, room.input);
+    strip.update(project, track, true, false);
+    const source = ctx.createBufferSource();
+    source.buffer = toBuffer(ctx, await load(take.id));
+    source.connect(strip.input);
+    const begin = takeStart(take);
+    source.start(Math.max(0, begin), Math.max(0, -begin));
+  }
+  const mixed = await ctx.startRendering();
+  const channels: [Float32Array, Float32Array] = [mixed.getChannelData(0).slice(lead), mixed.getChannelData(1).slice(lead)];
+  limit(channels);
+  return channels;
+}
 
 export interface Recording {
   samples: Float32Array;
@@ -31,7 +138,8 @@ export class StudioEngine {
   private ctx: AudioContext | null = null;
   private setup: Promise<AudioContext> | null = null;
   private sources: AudioBufferSourceNode[] = [];
-  private strips = new Map<string, { gain: GainNode; pan: StereoPannerNode }>();
+  private strips = new Map<string, ReturnType<typeof buildStrip>>();
+  private room: ReturnType<typeof buildRoom> | null = null;
   private click: AudioWorkletNode | null = null;
   private capture: Capture | null = null;
   private buffers = new Map<string, AudioBuffer>();
@@ -82,10 +190,7 @@ export class StudioEngine {
   async load(takeId: string, audio: Audio) {
     const ctx = await this.context();
     if (this.buffers.has(takeId) || audio.samples.length === 0) return;
-    const buffer = ctx.createBuffer(1, audio.samples.length, audio.sampleRate);
-    const channel = buffer.getChannelData(0);
-    for (let i = 0; i < audio.samples.length; i++) channel[i] = audio.samples[i] / 32768;
-    this.buffers.set(takeId, buffer);
+    this.buffers.set(takeId, toBuffer(ctx, audio));
   }
 
   /** Die Sekunde des Stücks, die gerade zu hören ist; negativ im Vorzähler. */
@@ -102,15 +207,11 @@ export class StudioEngine {
     return this.loop.from + ((seconds - this.loop.from) % (this.loop.to - this.loop.from));
   }
 
-  /** Lautstärke, Panorama, Stumm und Solo wirken sofort. */
+  /** Lautstärke, Platz, Klang, Raum, Stumm und Solo wirken sofort. */
   setMix(project: Project) {
     const audible = new Set(audibleTracks(project.tracks).map((t) => t.id));
-    for (const track of project.tracks) {
-      const strip = this.strips.get(track.id);
-      if (!strip || !this.ctx) continue;
-      strip.gain.gain.setTargetAtTime(audible.has(track.id) ? track.volume : 0, this.ctx.currentTime, 0.02);
-      strip.pan.pan.setTargetAtTime(track.pan, this.ctx.currentTime, 0.02);
-    }
+    this.room?.choose(roomOf(project));
+    for (const track of project.tracks) this.strips.get(track.id)?.update(project, track, audible.has(track.id), true);
   }
 
   /**
@@ -147,29 +248,28 @@ export class StudioEngine {
     this.playing = true;
 
     const audible = new Set(audibleTracks(project.tracks).map((t) => t.id));
+    this.room = buildRoom(ctx);
+    this.room.choose(roomOf(project));
     for (const track of project.tracks) {
-      const gain = ctx.createGain();
-      const pan = ctx.createStereoPanner();
-      gain.gain.value = audible.has(track.id) ? track.volume : 0;
-      pan.pan.value = track.pan;
-      gain.connect(pan).connect(ctx.destination);
-      this.strips.set(track.id, { gain, pan });
+      const strip = buildStrip(ctx, this.room.input);
+      strip.update(project, track, audible.has(track.id), false);
+      this.strips.set(track.id, strip);
 
       const take = activeTake(track);
       const buffer = take && this.buffers.get(take.id);
       if (!take || !buffer || track.id === record?.trackId) continue;
       const begin = takeStart(take);
       const source = ctx.createBufferSource();
-      source.connect(gain);
+      source.connect(strip.input);
       if (loop) {
         // Die Schleife als eigenes Stück ausschneiden, dann wiederholt sie sich aufs Sample genau.
         source.buffer = this.slice(ctx, buffer, begin, loop);
         source.loop = true;
-        source.start(startTime);
+        source.start(startTime - COMP_DELAY);
       } else {
         if (begin + buffer.duration <= from) continue;
         source.buffer = buffer;
-        source.start(Math.max(startTime, this.origin + begin), Math.max(0, from - begin));
+        source.start(Math.max(startTime, this.origin + begin) - COMP_DELAY, Math.max(0, from - begin));
       }
       this.sources.push(source);
     }
@@ -245,11 +345,10 @@ export class StudioEngine {
     this.playing = false;
     for (const source of this.sources) source.stop();
     this.sources = [];
-    for (const { gain, pan } of this.strips.values()) {
-      gain.disconnect();
-      pan.disconnect();
-    }
+    for (const strip of this.strips.values()) strip.disconnect();
     this.strips.clear();
+    this.room?.disconnect();
+    this.room = null;
     this.click?.port.postMessage({ type: 'stop' });
     this.click?.disconnect();
     this.click = null;
