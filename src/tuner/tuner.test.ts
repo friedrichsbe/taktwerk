@@ -19,6 +19,7 @@ function tone(hz: number, partials: number[], { rate = RATE, length = 4096, leve
   return out;
 }
 const cents = (a: number, b: number) => 1200 * Math.log2(a / b);
+import { Collector, ENOUGH, record, tendencies, worst, type Stats } from './tendency';
 
 describe('Tonhöhe', () => {
   it.each([82.41, 110, 233.08, 442, 932.3, 1396.9])('Sinus %f Hz auf weniger als 1 Cent', (hz) => {
@@ -103,5 +104,35 @@ describe('Anzeige beruhigen', () => {
     tracker.push(pitch(440), 0.01, 50);
     expect(tracker.push(null, 0, 400)).toBe(440);
     expect(tracker.push(null, 0, 900)).toBeNull();
+  });
+});
+
+describe('Tendenzen', () => {
+  it('zählt nur ausgehaltene Töne', () => {
+    const collector = new Collector();
+    const taken = Array.from({ length: 10 }, () => collector.add(69, 8));
+    expect(taken.filter(Boolean)).toHaveLength(4);
+    expect(collector.add(71, 8)).toBe(false); // neuer Ton, neuer Ansatz
+    for (let i = 0; i < 8; i++) collector.add(71, 0);
+    expect(collector.add(71, 48)).toBe(false);
+    expect(collector.add(null, 0)).toBe(false);
+  });
+
+  it('mittelt und nennt die auffälligsten Töne', () => {
+    let stats: Stats = {};
+    for (let i = 0; i < ENOUGH; i++) {
+      stats = record(stats, 72, 14);
+      stats = record(stats, 60, -7);
+      stats = record(stats, 65, 1);
+    }
+    stats = record(stats, 80, 30); // zu selten
+    expect(tendencies(stats).map((t) => [t.midi, Math.round(t.cents)])).toEqual([[60, -7], [65, 1], [72, 14]]);
+    expect(worst(tendencies(stats)).map((t) => t.midi)).toEqual([72, 60]);
+  });
+
+  it('vergisst Altes langsam', () => {
+    let stats: Stats = { 69: { n: 2000, sum: 20000 } };
+    stats = record(stats, 69, 10);
+    expect(stats[69]).toEqual({ n: 1001, sum: 10010 });
   });
 });

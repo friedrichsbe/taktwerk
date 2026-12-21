@@ -1,4 +1,7 @@
-/** Kleine Einstellungen im Gerät. Kaputte oder fehlende Werte fallen auf den Standard zurück. */
+/**
+ * Kleine Einstellungen im Gerät. Kaputte oder fehlende Werte fallen auf den Standard zurück.
+ * Gelesen werden nur die Namen aus `defaults`: Sammlungen mit freien Schlüsseln gehören in ein Feld darin.
+ */
 export function loadSettings<T extends object>(key: string, defaults: T): T {
   try {
     const stored = JSON.parse(localStorage.getItem(key) ?? '{}');

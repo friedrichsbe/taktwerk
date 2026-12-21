@@ -592,3 +592,18 @@ nav [aria-current] span { background: var(--beak); }
 .stairs rect.reached { fill: var(--ink); }
 .stairs text { font: 400 14px var(--title); font-variant-numeric: lining-nums; fill: var(--ink); }
 .actions .more.climbing { background: var(--beak); color: var(--ink); }
+
+/* Intonations-Tendenzen */
+.worst { margin: 0; padding: 0; list-style: none; font: 400 18px/1.5 var(--title); }
+.tendency-plot { overflow-x: auto; flex: none; }
+.tendency-plot svg { display: block; margin: 0 auto; }
+.tendency-plot line { stroke: var(--ink); stroke-width: 1.5; }
+.tendency-plot path { stroke: var(--ink); stroke-width: 2; }
+.tendency-plot ellipse { fill: var(--ink); }
+.tendency-plot .sharp ellipse { fill: #ee6a4d; }
+.tendency-plot .flat ellipse { fill: var(--sky); }
+.tendency-plot .fine ellipse { fill: #2f8a63; }
+.tendency-plot text { font-size: 11px; font-weight: 700; fill: var(--ink); }
+.tuner-page { position: relative; height: 100%; overflow: hidden; }
+.tuner-page .drawer { max-height: 86%; }
+.tuner-page .drawer > * { flex: none; }
