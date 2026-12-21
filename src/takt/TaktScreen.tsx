@@ -90,6 +90,8 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
   const [unit, setUnit] = useState(-1);
   const [failed, setFailed] = useState(false);
   const [drawer, setDrawer] = useState<'meter' | 'sound' | null>(null);
+  // Notenständer: Nur noch die Amsel und die Zählzeiten, für den Blick aus der Entfernung.
+  const [stand, setStand] = useState(false);
   const taps = useRef<number[]>([]);
 
   const bpm = clampBpm(settings.bpm);
@@ -181,7 +183,7 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
           : 'Sie zählt mit.';
 
   return (
-    <div className="takt">
+    <div className={stand ? 'takt stand' : 'takt'}>
       <header>
         <div>
           <h1>Takt</h1>
@@ -199,7 +201,7 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
         </button>
       </header>
 
-      <div className="scene" onPointerDown={() => setDrawer(null)}>
+      <div className="scene" onClick={() => (drawer ? setDrawer(null) : setStand(!stand))}>
         <Amsel running={running} getPosition={getPosition} onUnit={setUnit} />
       </div>
 
@@ -216,6 +218,11 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
           </li>
         ))}
       </ol>
+      {stand && (
+        <button className="leave-stand" onClick={() => setStand(false)}>
+          {bpm} {noteValue} · zurück
+        </button>
+      )}
 
       <div className="sheet">
         <div className="tempo">

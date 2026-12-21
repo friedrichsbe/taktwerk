@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { REST, headTilt, poseAt, wingFor, type Point } from './pose';
+import { REST, headTilt, poseAt, wingFor, type Point, type Wing } from './pose';
 import type { Position } from './timeline';
 
 interface Props {
@@ -26,6 +26,9 @@ export function Amsel({ running, getPosition, onUnit }: Props) {
     const tail = part('tail');
     const head = part('head');
     const wing = part('wing');
+    const arm = part('arm');
+    const jaw = part('jaw');
+    const tuft = part('tuft');
     const stick = part('stick');
     const hand = part('hand');
     const trail = part('trail');
@@ -37,13 +40,15 @@ export function Amsel({ running, getPosition, onUnit }: Props) {
       for (const [key, value] of Object.entries(values)) element.setAttribute(key, String(value));
     };
 
-    const draw = (tip: Point, bob: number, tilt: number) => {
-      const shape = wingFor(tip);
+    const draw = (tip: Point, shape: Wing, { bob = 0, tilt = 0, beak = 0, sway = 0, flick = 0 }) => {
       const [hx, hy] = shape.hand;
       set(body, { transform: `translate(0 ${bob.toFixed(2)})` });
-      set(tail, { transform: `rotate(${(-bob * 0.9).toFixed(2)} 150 278)` });
+      set(tail, { transform: `rotate(${(flick - bob * 1.4).toFixed(2)} 150 278)` });
       set(head, { transform: `rotate(${tilt.toFixed(2)} 184 170)` });
+      set(jaw, { transform: `rotate(${beak.toFixed(1)} 232 153)` });
+      set(tuft, { transform: `rotate(${sway.toFixed(1)} 190 99)` });
       set(wing, { d: shape.wing });
+      set(arm, { d: shape.arm });
       set(stick, { d: `M${hx.toFixed(1)} ${hy.toFixed(1)} L${tip[0].toFixed(1)} ${tip[1].toFixed(1)}` });
       set(hand, { cx: hx.toFixed(1), cy: hy.toFixed(1) });
       set(dot, { cx: tip[0].toFixed(1), cy: tip[1].toFixed(1) });
@@ -52,6 +57,9 @@ export function Amsel({ running, getPosition, onUnit }: Props) {
     let frame = 0;
     let lastUnit = -1;
     let tilt = REST_TILT;
+    // Im Stillstand rührt sie sich ab und zu.
+    let gesture: { kind: number; from: number } | null = null;
+    let nextGesture = performance.now() + 4000;
 
     const loop = () => {
       const position = running ? getPosition() : null;
@@ -64,7 +72,7 @@ export function Amsel({ running, getPosition, onUnit }: Props) {
         happy = pose.happy;
         tipRef.current = pose.tip;
         tilt = pose.tilt;
-        draw(pose.tip, pose.bob, pose.tilt);
+        draw(pose.tip, pose, { bob: pose.bob, tilt: pose.tilt, beak: pose.beak, sway: pose.tuft });
         set(trail, { d: pose.trail });
         set(dot, { r: (7 + (pose.ring ? pose.ring.opacity * 5 : 0)).toFixed(1) });
         if (pose.ring) {
@@ -83,7 +91,34 @@ export function Amsel({ running, getPosition, onUnit }: Props) {
         const ease = calm.matches ? 1 : 0.14;
         tipRef.current = [x + (REST[0] - x) * ease, y + (REST[1] - y) * ease];
         tilt += (REST_TILT - tilt) * ease;
-        draw(tipRef.current, 0, tilt);
+
+        const now = performance.now();
+        if (!gesture && !running && !calm.matches && now > nextGesture) gesture = { kind: Math.floor(Math.random() * 4), from: now };
+        let nod = 0;
+        let beak = 0;
+        let sway = 0;
+        let flick = 0;
+        if (gesture) {
+          const done = (now - gesture.from) / 1400;
+          const swell = Math.sin(Math.PI * Math.min(1, done));
+          if (gesture.kind === 0) {
+            // Kopf schief legen
+            nod = 11 * swell;
+            sway = -8 * swell;
+          } else if (gesture.kind === 1) {
+            flick = -12 * Math.sin(5 * Math.PI * done) * (1 - done); // Schwanz wippen
+          } else if (gesture.kind === 2) {
+            beak = 16 * Math.abs(Math.sin(3 * Math.PI * done)); // zwitschern
+            nod = -6 * swell;
+          } else {
+            nod = -12 * swell; // nach oben schauen
+          }
+          if (done >= 1) {
+            gesture = null;
+            nextGesture = now + 4000 + Math.random() * 7000;
+          }
+        }
+        draw(tipRef.current, wingFor(tipRef.current), { tilt: tilt + nod, beak, sway, flick });
         set(trail, { d: '' });
         set(dot, { r: 7 });
         set(ring, { opacity: 0 });
@@ -124,14 +159,20 @@ export function Amsel({ running, getPosition, onUnit }: Props) {
       <path d="M150 298 L146 327 M146 327 L134 331 M146 327 L157 332 M184 296 L190 324 M190 324 L178 329 M190 324 L202 327" stroke="#f5b81f" strokeWidth="5" strokeLinecap="round" fill="none" />
 
       <g data-part="body">
-        <path data-part="tail" d="M138 260 C116 290 92 326 70 350 L92 346 L84 362 C116 336 144 310 164 290 Z" fill="#16141a" />
+        <g data-part="tail">
+          <path d="M138 260 C116 290 92 326 70 350 L92 346 L84 362 C116 336 144 310 164 290 Z" fill="#16141a" />
+          <path d="M140 276 C122 300 104 322 88 342" stroke="#4257c4" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+        </g>
         <g className="breathe">
           <path d="M128 252 C124 204 146 172 182 168 C222 164 240 200 236 238 C232 282 204 304 172 304 C142 304 130 282 128 252 Z" fill="#16141a" />
+          <path d="M168 190 C180 202 208 202 222 188 C222 200 214 212 202 214 C186 216 170 206 168 190 Z" fill="#f8f6ef" opacity="0.14" />
+          <path d="M150 268 q9 9 20 5 M171 281 q10 8 21 2 M196 270 q9 7 19 0" stroke="#4257c4" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity="0.7" />
           <g data-part="head" transform={`rotate(${headTilt(REST)} 184 170)`}>
             <path d="M147 152 C145 118 168 96 194 98 C224 100 240 124 236 152 C232 180 210 194 188 192 C164 190 148 176 147 152 Z" fill="#16141a" />
-            <path d="M182 99 C178 86 184 78 192 74 C190 84 194 92 198 98 Z" fill="#16141a" />
-            <path d="M230 140 L272 150 L232 164 C226 156 226 146 230 140 Z" fill="#f5b81f" />
-            <path d="M234 153 L262 151" stroke="#c98d0c" strokeWidth="1.6" fill="none" />
+            <path data-part="tuft" d="M182 100 C176 88 180 77 193 71 C189 80 190 86 193 90 C196 83 202 79 208 80 C200 85 199 92 201 99 Z" fill="#16141a" />
+            <path data-part="jaw" d="M229 152 L263 153 C252 159 241 163 232 164 C228 160 228 156 229 152 Z" fill="#c98d0c" />
+            <path d="M230 139 C244 140 260 145 273 150 C262 154 244 155 229 154 C227 148 228 143 230 139 Z" fill="#f5b81f" />
+            <circle cx="240" cy="146" r="1.4" fill="#c98d0c" />
             <circle cx="208" cy="137" r="12" fill="#f5b81f" />
             <g className="eye-open">
               <circle cx="209" cy="137" r="6.2" fill="#16141a" />
@@ -144,6 +185,7 @@ export function Amsel({ running, getPosition, onUnit }: Props) {
 
       <circle data-part="ring" cx="324" cy="272" r="8" fill="none" opacity="0" />
       <path data-part="wing" d={rest.wing} fill="#16141a" stroke="#4257c4" strokeWidth="3" strokeLinejoin="round" />
+      <path data-part="arm" d={rest.arm} fill="none" stroke="#4257c4" strokeWidth="2" strokeLinecap="round" opacity="0.75" />
       <path data-part="stick" d={`M${rest.hand[0]} ${rest.hand[1]} L${REST[0]} ${REST[1]}`} stroke="#f8f6ef" strokeWidth="5" strokeLinecap="round" fill="none" />
       <circle data-part="hand" cx={rest.hand[0]} cy={rest.hand[1]} r="7" fill="#f8f6ef" />
       <path data-part="trail" d="" fill="none" stroke="#f8f6ef" strokeWidth="3" strokeLinecap="round" strokeDasharray="1 9" opacity="0.9" />

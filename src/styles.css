@@ -38,6 +38,10 @@ p { margin: 0; }
 main { flex: 1; min-height: 0; }
 .view { height: 100%; }
 .view[hidden] { display: none; }
+/* Beim Wechsel kommt das neue Blatt kurz von unten. */
+.view { animation: turn 0.2s ease-out; }
+@keyframes turn { from { opacity: 0.2; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .view { animation: none; } }
 
 .takt { position: relative; height: 100%; display: flex; flex-direction: column; color: var(--paper); }
 .takt header {
@@ -68,6 +72,22 @@ main { flex: 1; min-height: 0; }
 
 .scene { flex: 1; min-height: 0; overflow: hidden; }
 .stage { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.scene { cursor: pointer; }
+
+/* Notenständer-Modus: alles weg, was man aus zwei Metern nicht braucht. */
+.takt.stand header, .takt.stand .sheet, .app:has(.view:not([hidden]) .takt.stand) nav { display: none; }
+.takt.stand { display: flex; flex-direction: column; }
+.takt.stand .scene { flex: 1; padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); }
+.takt.stand .beats { padding-bottom: 8px; gap: clamp(6px, 6vw, 48px); background: var(--hill); }
+.takt.stand .beats.many { gap: 4px; }
+.takt.stand .beats li { flex-basis: 72px; }
+.takt.stand .beats button { height: 72px; font-size: 26px; }
+.takt.stand .beats button::before { height: 54px; }
+.takt.stand .beats button.level-3::before { height: 70px; }
+.takt.stand .beats button.level-1::before { height: 38px; }
+.takt.stand .beats button.level-0::before { height: 46px; }
+.leave-stand { flex: none; min-height: 48px; padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); background: var(--hill); color: var(--paper); font-weight: 700; }
 
 /* Zählzeiten: Höhe und Füllung zeigen die Betonung, Antippen ändert sie. */
 .beats {
@@ -494,7 +514,7 @@ nav [aria-current] span { background: var(--beak); }
 }
 
 /* Niedrige Fenster und Querformat: Bühne neben die Bedienung */
-@media (orientation: landscape) and (max-height: 560px) {
+@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (min-width: 840px) {
   .app { max-width: none; }
   .takt {
     display: grid;
@@ -521,4 +541,23 @@ nav [aria-current] span { background: var(--beak); }
   .readout { grid-column: 1; grid-row: 4; flex-direction: row; min-height: 0; gap: 20px; padding-bottom: 8px; }
   .slip { width: min(50%, 210px); }
   .tuner .sheet { grid-column: 2; grid-row: 1 / -1; justify-content: safe center; overflow-y: auto; }
+}
+
+@media (min-width: 640px) {
+  .pages > *, .library > * { width: 100%; max-width: 640px; margin-left: auto; margin-right: auto; }
+}
+@media (orientation: landscape) and (min-width: 840px) and (min-height: 561px) {
+  .app { max-width: 1200px; }
+  .takt { grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); }
+  .beats { padding-bottom: 24px; }
+  .bpm strong { font-size: 84px; }
+  .go { flex: 1; height: 72px; }
+  nav button { height: 58px; }
+  .record { width: 62px; height: 60px; }
+  .play { width: 54px; height: 52px; }
+  .countin p { font-size: 96px; }
+}
+/* Hochkant auf dem Tablet darf alles etwas mehr Platz haben. */
+@media (orientation: portrait) and (min-width: 700px) {
+  .app { max-width: 680px; }
 }

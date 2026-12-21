@@ -52,10 +52,21 @@ export function tipAt(position: Position): Point {
   );
 }
 
-export interface Pose {
-  tip: Point;
+export interface Wing {
   hand: Point;
+  elbow: Point;
+  /** Umriss mit drei Schwungfedern an der Unterkante. */
   wing: string;
+  /** Der Armknochen durch das Gelenk. */
+  arm: string;
+}
+
+export interface Pose extends Wing {
+  tip: Point;
+  /** Wie weit der Schnabel offen ist, in Grad: Sie singt die Eins mit. */
+  beak: number;
+  /** Die Haube schwingt der Bewegung nach, in Grad. */
+  tuft: number;
   trail: string;
   /** Wippen in px, 0 bis 5, am tiefsten genau auf dem Schlag. */
   bob: number;
@@ -70,13 +81,44 @@ export interface Pose {
 const round = (n: number) => Math.round(n * 10) / 10;
 const xy = ([x, y]: Point) => `${round(x)} ${round(y)}`;
 
-export function wingFor(tip: Point): { hand: Point; wing: string } {
+const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
+
+const SHOULDER: Point = [186, 214];
+/** Länge von Oberarm und Unterarm. */
+export const BONE = 62;
+
+/**
+ * Flügel als zwei Knochen: Aus Schulter und Hand ergibt sich, wo das Gelenk liegt.
+ * `drag` ist die Bewegung der Stabspitze; die Federn hängen ihr hinterher.
+ */
+export function wingFor(tip: Point, drag: Point = [0, 0]): Wing {
   const hand: Point = [222 + (tip[0] - 222) * 0.52, 222 + (tip[1] - 222) * 0.52];
+  const [sx, sy] = SHOULDER;
   const [hx, hy] = hand;
-  const wing =
-    `M178 206 Q${xy([(180 + hx) / 2 + 6, (206 + hy) / 2 - 30])} ${xy([hx + 4, hy - 6])}` +
-    ` L${xy([hx + 2, hy + 8])} Q${xy([(180 + hx) / 2, (250 + hy) / 2 + 14])} 172 252 Z`;
-  return { hand, wing };
+  const dx = hx - sx;
+  const dy = hy - sy;
+  const reach = Math.min(Math.hypot(dx, dy), BONE * 2);
+  // Das Gelenk knickt nach unten; etwas gedämpft, sonst sieht es nach Insekt aus.
+  const bend = Math.sqrt(BONE * BONE - (reach / 2) ** 2) * 0.55;
+  const elbow: Point = [(sx + hx) / 2 - (dy / Math.max(reach, 1)) * bend, (sy + hy) / 2 + (dx / Math.max(reach, 1)) * bend];
+  const [ex, ey] = elbow;
+  const lx = clamp(-drag[0] * 0.5, 11);
+  const ly = clamp(-drag[1] * 0.5, 11);
+
+  const wrist: Point = [hx + 2, hy + 8];
+  const first: Point = [(hx + ex) / 2 + lx * 0.6, (hy + ey) / 2 + 17 + ly * 0.6];
+  const second: Point = [ex - 6 + lx, ey + 19 + ly];
+  const feather = (from: Point, to: Point): string => `Q${xy([(from[0] + to[0]) / 2 + 8, (from[1] + to[1]) / 2 + 11])} ${xy(to)}`;
+  const flank: Point = [170, 254];
+
+  return {
+    hand,
+    elbow,
+    wing:
+      `M174 204 C${xy([sx + 26, sy - 26])} ${xy([hx - 24, hy - 20])} ${xy([hx + 5, hy - 6])}` +
+      ` L${xy(wrist)} ${feather(wrist, first)} ${feather(first, second)} ${feather(second, flank)} Z`,
+    arm: `M${xy([sx + 2, sy + 2])} Q${xy([ex, ey - 4])} ${xy([hx - 7, hy + 1])}`,
+  };
 }
 
 export const headTilt = (tip: Point) => (tip[1] - 220) * 0.05;
@@ -94,14 +136,20 @@ export function poseAt(position: Position, calm = false): Pose {
     for (let k = 1; k <= 8; k++) trail += ` L${xy(tipAt({ ...position, t: Math.max(0, t - k * 0.04) }))}`;
   }
 
+  // Wie schnell und wohin sich die Spitze gerade bewegt.
+  const before = calm ? tip : tipAt({ ...position, t: Math.max(0, t - 0.07) });
+  const drag: Point = [tip[0] - before[0], tip[1] - before[1]];
+
   const distance = Math.min(t, 1 - t);
   const accent = beat === 0;
   const spread = Math.min(1, t / 0.4);
 
   return {
     tip,
-    ...wingFor(tip),
+    ...wingFor(tip, drag),
     trail,
+    beak: accent && !calm ? 15 * Math.max(0, 1 - t / 0.55) : 0,
+    tuft: clamp(-drag[0] * 0.7 - drag[1] * 0.3, 16),
     bob: calm ? 0 : 5 * Math.max(0, 1 - distance / 0.3) ** 2,
     tilt: calm ? 0 : headTilt(tip),
     happy: accent && t < 0.5,
