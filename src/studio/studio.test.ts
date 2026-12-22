@@ -4,7 +4,7 @@ import { mergeEntries, type Entry } from '../heft/practice';
 import { packAll, packProject, unpackAll, unpackProject } from './bundle';
 import { concat } from './journal';
 import { makeChirp, measureLatency } from './latency';
-import { audibleTracks, duration, limit, newProject, peaksOf, isClipped, resample, restore, takeStart, toInt16, type Take } from './model';
+import { audibleTracks, duration, limit, newProject, patch, peaksOf, isClipped, resample, restore, takeStart, toInt16, type Take } from './model';
 import { decodeWav, encodeWav } from './wav';
 
 const take = (id: string, frames: number, extra: Partial<Take> = {}): Take => ({
@@ -72,8 +72,48 @@ describe('Stück', () => {
   });
 
   test('zeichnet die Spitzen', () => {
-    expect(peaksOf(new Float32Array([0, -0.5, 0.25, 1]), 2)).toEqual([0.5, 1]);
+    expect(peaksOf(new Float32Array([0, -0.5, 0.25, 1]), 40)).toEqual([0.5, 1]);
     expect(peaksOf(toInt16(new Float32Array([1, -1])), 8)).toEqual([1, 1]);
+    // Vier Minuten: genug Spitzen, um beim Vergrößern Einsätze zu erkennen.
+    expect(peaksOf(new Int16Array(240 * 1000), 1000)).toHaveLength(4800);
+  });
+});
+
+describe('Eine Stelle neu einspielen', () => {
+  const rate = 1000; // 30 Samples Übergang
+  const tone = (seconds: number, value: number, start: number, sampleRate = rate) => ({ samples: new Int16Array(seconds * sampleRate).fill(value), sampleRate, start });
+
+  test('ersetzt nur die Stelle, davor und danach bleibt das Alte Sample für Sample', () => {
+    const { samples, start } = patch(tone(10, 1000, 0), tone(4, -2000, 3.96), 6);
+    expect(start).toBe(0);
+    expect(samples).toHaveLength(10000);
+    expect(new Set(samples.subarray(0, 3960))).toEqual(new Set([1000]));
+    // Bei Sekunde 4 ist der Übergang schon vorbei, der erste Ton bleibt also unbeschnitten.
+    expect(new Set(samples.subarray(3990, 6000))).toEqual(new Set([-2000]));
+    expect(new Set(samples.subarray(6030))).toEqual(new Set([1000]));
+  });
+
+  test('verlängert den alten Take, auch mit Lücke dazwischen', () => {
+    const { samples } = patch(tone(2, 1000, 0), tone(2, 500, 3));
+    expect(samples).toHaveLength(5000);
+    expect(samples[2500]).toBe(0);
+    expect(samples[4000]).toBe(500);
+  });
+
+  test('beachtet Versatz und andere Abtastrate des alten Takes', () => {
+    const early = patch(tone(4, 1000, -0.5), tone(1, 500, 1), 2);
+    expect(early.start).toBe(0);
+    expect(early.samples).toHaveLength(3500);
+    const other = patch(tone(4, 1000, 1, 500), tone(1, 500, 2), 3);
+    expect(other.start).toBe(1);
+    expect(other.samples).toHaveLength(4000);
+  });
+
+  test('schneidet auch auf einer leeren Stimme am Ende der Stelle ab', () => {
+    const { samples, start } = patch(null, tone(5, 700, 2), 4);
+    expect(start).toBe(2);
+    expect(samples).toHaveLength(2030);
+    expect(samples[0]).toBe(700);
   });
 });
 
@@ -127,7 +167,7 @@ describe('WAV und Sicherung', () => {
     const project = newProject('Herbstlied');
     project.bpm = 112;
     project.meter = '6/8 in 2';
-    project.tracks[1].takes = [take('alt', 4, { nudgeMs: 12 }), take('neu', 3)];
+    project.tracks[1].takes = [take('alt', 4, { nudgeMs: 12 }), take('neu', 3, { part: { from: 1, to: 2 } })];
     project.tracks[1].activeTake = 'alt';
     const audio = new Map([
       ['alt', { samples: new Int16Array([1, 2, 3, 4]), sampleRate: 48000 }],
@@ -141,6 +181,7 @@ describe('WAV und Sicherung', () => {
     expect(track.takes).toHaveLength(2);
     expect(track.activeTake).toBe(track.takes[0].id);
     expect(track.takes[0].nudgeMs).toBe(12);
+    expect(track.takes[1].part).toEqual({ from: 1, to: 2 });
     expect([...back.audio.get(track.takes[1].id)!.samples]).toEqual([5, 6, 7]);
   });
 

@@ -229,8 +229,10 @@ export function nextLetter(sections: Section[]): string {
 
 /** Jede wievielte Taktzahl im Lineal steht, damit sich die Kästchen nicht überdecken. */
 export function labelEvery(bars: number, width: number): number {
+  const wide = width / Math.max(1, bars);
+  if (wide >= 38) return 1;
   let every = 4;
-  while ((width / Math.max(1, bars)) * every < 38 && every < bars) every *= 2;
+  while (wide * every < 38 && every < bars) every *= 2;
   return every;
 }
 

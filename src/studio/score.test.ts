@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { packProject, unpackProject } from './bundle';
 import { newProject } from './model';
-import { barAt, compile, countIn, endOf, formatTime, newSection, nextLetter, positionIn, snap, ticks, type Section } from './score';
+import { barAt, compile, countIn, endOf, formatTime, labelEvery, newSection, nextLetter, positionIn, snap, ticks, type Section } from './score';
 
 const section = (part: Partial<Section>): Section => ({ ...newSection('s', 'A', '4/4', 120), bars: 2, ...part });
 const plain = compile({ bpm: 120, meter: '4/4' }, 10);
@@ -84,4 +84,10 @@ describe('Ablauf mit Abschnitten', () => {
     expect(back[0]).toMatchObject({ name: 'B', bars: 2, meter: '7/8 3+2+2', bpm: 120, ramp: true });
     expect(back[1]).toMatchObject({ bars: 200, bpm: 20, fermata: 8, meter: '4/4' });
   });
+});
+
+test('schreibt nur so viele Taktzahlen ins Lineal, wie nebeneinander passen', () => {
+  expect(labelEvery(8, 200)).toBe(4);
+  expect(labelEvery(92, 200)).toBe(32);
+  expect(labelEvery(92, 92 * 50)).toBe(1);
 });

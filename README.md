@@ -11,7 +11,7 @@ Begleiter für Trompete und Gitarre. Ohne Netz, ohne Konto: Alles bleibt auf dem
   Verlauf der letzten Sekunden, Referenzton. Auf Wunsch merkt er sich, welche Töne gern zu hoch oder
   zu tief geraten.
 - **Studio:** Stimmen nacheinander übereinander aufnehmen, mit Vorzähler, Anläufen, Schleife und
-  Einmessen der Verzögerung. Ablauf mit Probenbuchstaben (Taktwechsel, accel. und rit., Fermate,
+  Einmessen der Verzögerung. Einzelne Takte neu einspielen, Zoom, Hinweis bei Bluetooth und ohne Kopfhörer. Ablauf mit Probenbuchstaben (Taktwechsel, accel. und rit., Fermate,
   Wiederholung), dirigiert von der Amsel. Klang je Stimme, Bühne zum Platzieren, vier Räume.
   Ausgabe als WAV, als einzelne Stimmen oder als Sicherung.
 - **Heft:** schreibt die Übezeit mit, als Kalender in Notenwerten. Nachtragen, CSV und JSON.

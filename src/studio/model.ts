@@ -17,6 +17,8 @@ export interface Take {
   nudgeMs: number;
   /** Höchster Ausschlag je Abschnitt (0 bis 1) für die Zeichnung. */
   peaks: number[];
+  /** Nur diese Stelle (Sekunden im Stück) ist neu, der Rest stammt aus einem früheren Take. */
+  part?: { from: number; to: number };
 }
 
 export interface Track {
@@ -127,9 +129,13 @@ export function restore(before: Project, after: Project, now: Project): Project 
   return { ...now, tracks, sections: sections.length ? sections : undefined };
 }
 
-export function peaksOf(samples: Float32Array | Int16Array, buckets = 240): number[] {
+/** Wie viele Spitzen ein Take braucht: 20 je Sekunde, damit man auch vergrößert die Einsätze sieht. */
+export const peakCount = (frames: number, sampleRate: number) => Math.max(1, Math.min(MAX_PEAKS, Math.ceil((frames / sampleRate) * 20)));
+export const MAX_PEAKS = 6000;
+
+export function peaksOf(samples: Float32Array | Int16Array, sampleRate: number): number[] {
   const scale = samples instanceof Int16Array ? 1 / 32768 : 1;
-  const count = Math.min(buckets, samples.length);
+  const count = Math.min(peakCount(samples.length, sampleRate), samples.length);
   return Array.from({ length: count }, (_, b) => {
     const from = Math.floor((b * samples.length) / count);
     const to = Math.floor(((b + 1) * samples.length) / count);
@@ -137,6 +143,43 @@ export function peaksOf(samples: Float32Array | Int16Array, buckets = 240): numb
     for (let i = from; i < to; i++) peak = Math.max(peak, Math.abs(samples[i] * scale));
     return Math.round(peak * 1000) / 1000;
   });
+}
+
+interface Placed {
+  samples: Int16Array;
+  sampleRate: number;
+  /** Sekunde im Stück. */
+  start: number;
+}
+
+/** So lang gehen Alt und Neu ineinander über. */
+export const FADE = 0.03;
+
+/**
+ * Setzt eine neue Aufnahme in eine alte ein. Davor und nach `until` bleibt die alte stehen.
+ * Der erste Übergang liegt am Anfang der neuen Aufnahme, der zweite direkt hinter `until`.
+ */
+export function patch(old: Placed | null, fresh: Placed, until = Infinity): { samples: Int16Array; start: number } {
+  const rate = fresh.sampleRate;
+  const fade = Math.round(FADE * rate);
+  const at = Math.round(fresh.start * rate);
+  const kept = old ? resample(old.samples, old.sampleRate, rate) : new Int16Array(0);
+  const keptAt = old ? Math.round(old.start * rate) : at;
+  const length = Math.max(0, Math.min(fresh.samples.length, Math.round(until * rate) - at + fade));
+  const begin = Math.max(0, Math.min(keptAt, at));
+  const out = new Int16Array(Math.max(keptAt + kept.length, at + length) - begin);
+  out.set(kept.subarray(Math.max(0, begin - keptAt)), Math.max(0, keptAt - begin));
+  // Beginnt das Neue vor dem Alten, gibt es nichts zu überblenden.
+  const fadeIn = at <= keptAt ? 0 : fade;
+  for (let i = 0; i < length; i++) {
+    const rise = i < fadeIn ? Math.sin(((i / fadeIn) * Math.PI) / 2) : 1;
+    const fall = length - i < fade ? Math.sin((((length - i) / fade) * Math.PI) / 2) : 1;
+    const gain = rise * fall;
+    const n = at - begin + i;
+    const mixed = out[n] * Math.sqrt(1 - gain * gain) + fresh.samples[i] * gain;
+    out[n] = Math.max(-32768, Math.min(32767, Math.round(mixed)));
+  }
+  return { samples: out, start: begin / rate };
 }
 
 /** Für Takes, die auf einem Gerät mit anderer Abtastrate aufgenommen wurden. */

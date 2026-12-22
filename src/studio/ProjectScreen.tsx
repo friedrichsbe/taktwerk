@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { microphoneProblem } from '../audio/mic';
+import { useOutput } from '../audio/output';
 import type { Sound } from '../audio/metronome';
 import { useBack } from '../back';
 import { Drawer } from '../Drawer';
@@ -14,8 +15,9 @@ import { StagePlan } from './StagePlan';
 import { exportBackup, exportMix, exportSizes, exportStems } from './export';
 import { InstrumentIcon, INSTRUMENTS } from './InstrumentIcon';
 import { startJournal } from './journal';
-import { activeTake, duration, isClipped, newId, newTrack, peaksOf, restore, takeEnd, toInt16, type ClickMode, type Project, type Take, type Track } from './model';
-import { loadAudio, saveAudio, saveProject } from './store';
+import { activeTake, duration, FADE, isClipped, newId, newTrack, peakCount, peaksOf, restore, takeEnd, takeStart, toInt16, type ClickMode, type Project, type Take, type Track } from './model';
+import { loadAudio, saveProject } from './store';
+import { storeTake, type Spot } from './takes';
 import { barAt, compile, countIn, endOf, formatTime, labelEvery, positionIn, snap, type Score } from './score';
 import { ScoreEditor } from './ScoreEditor';
 import { Waveform } from './Waveform';
@@ -26,13 +28,25 @@ const CLICK_MODES: { id: ClickMode; label: string }[] = [
   { id: 'vorzaehler', label: 'Nur Vorzähler' },
   { id: 'immer', label: 'Immer' },
 ];
-const DEVICE_DEFAULTS = { latencyMs: null as number | null };
+/** Bluetooth braucht viel länger als ein Kabel, deshalb merkt sich die App beides getrennt. */
+const DEVICE_DEFAULTS = { latencyMs: null as number | null, bluetoothMs: null as number | null };
+/** Breite der Stimmenköpfe, wie in styles.css. */
+const HEAD = 160;
+/** So breit wird ein Takt höchstens gezogen. */
+const WIDEST_BAR = 140;
 
 type Mode = 'stopped' | 'playing' | 'countin' | 'recording' | 'measuring';
 type Panel = { kind: 'piece' } | { kind: 'stage' } | { kind: 'score' } | { kind: 'export' } | { kind: 'loop' } | { kind: 'track'; id: string } | null;
 
 const megabytes = (bytes: number) => `${Math.max(0.1, bytes / 1e6).toFixed(1).replace('.', ',')} MB`;
 const pan = (value: number) => (Math.abs(value) < 0.05 ? 'Mitte' : `${value < 0 ? 'L' : 'R'} ${Math.round(Math.abs(value) * 100)}`);
+
+/** „Takt 5“ oder „Takt 5–8“ für eine Stelle in Sekunden. */
+function barsOf(score: Score, part: { from: number; to: number }) {
+  const first = barAt(score, part.from + 0.01) + 1;
+  const last = Math.max(first, barAt(score, part.to - 0.05) + 1);
+  return first === last ? `Takt ${first}` : `Takt ${first}–${last}`;
+}
 
 interface Props {
   initial: Project;
@@ -58,10 +72,22 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
   const [bars, setBars] = useState(8);
   const [count, setCount] = useState(0);
   const [rulerWidth, setRulerWidth] = useState(240);
+  const [zoom, setZoom] = useState(1);
+  const output = useOutput();
+  const latencyKey = output === 'bluetooth' ? 'bluetoothMs' : 'latencyMs';
+  const latencyMs = device[latencyKey];
+  const setLatency = (ms: number | null) => setDevice((d) => ({ ...d, [latencyKey]: ms }));
 
   const engine = useRef<StudioEngine | null>(null);
   engine.current ??= new StudioEngine();
   const recordFrom = useRef(0);
+  const spot = useRef<Spot | null>(null);
+  /** Ab wann eine Aufnahme von selbst endet, weil die Stelle vorbei ist. */
+  const recordUntil = useRef(Infinity);
+  const scroller = useRef<HTMLDivElement>(null);
+  /** Welcher Punkt des Stücks beim Vergrößern wo stehen bleibt. */
+  const anchor = useRef<{ part: number; x: number } | null>(null);
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null);
   const journal = useRef<ReturnType<typeof startJournal> | null>(null);
 
   const ruler = useRef<HTMLDivElement>(null);
@@ -91,8 +117,8 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
    * Jede Änderung wird sofort gespeichert. Nicht erst in React: Wer beim Aufnehmen auf
    * „Zurück“ tippt, schließt den Screen, bevor der neu gezeichnet würde.
    */
-  const change = useCallback((next: (p: Project) => Project) => {
-    const updated = { ...next(latest.current), updatedAt: Date.now() };
+  const change = useCallback((next: (p: Project) => Project, touch = true) => {
+    const updated = { ...next(latest.current), ...(touch && { updatedAt: Date.now() }) };
     latest.current = updated;
     setProject(updated);
     saveProject(updated).catch((e) => {
@@ -131,30 +157,27 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
     async (recording: Recording, trackId: string) => {
       const samples = toInt16(recording.samples);
       // Unter einer halben Sekunde war es ein Versehen.
-      if (samples.length < recording.sampleRate / 2) return;
-      const take: Take = {
-        id: newId(),
-        createdAt: Date.now(),
-        sampleRate: recording.sampleRate,
-        frames: samples.length,
-        start: recording.start,
-        nudgeMs: 0,
-        peaks: peaksOf(samples),
-      };
+      if (samples.length < recording.sampleRate / 2) return true;
+      let take: Take;
       try {
         // Erst der Ton, dann der Verweis darauf.
-        await saveAudio(take.id, { samples, sampleRate: take.sampleRate });
+        take = await storeTake({ samples, sampleRate: recording.sampleRate }, recording.start, spot.current);
       } catch (e) {
         console.error(e);
-        setMessage('Der Take ließ sich nicht speichern. Ist der Speicher voll?');
-        return;
+        setMessage('Der Take ließ sich nicht speichern. Ist der Speicher voll? Beim nächsten Start versucht die App, ihn zu retten.');
+        return false;
       }
       change((p) => ({ ...p, tracks: p.tracks.map((t) => (t.id === trackId ? { ...t, takes: [...t.takes, take], activeTake: take.id } : t)) }));
+      if (take.part) {
+        const { score } = live.current;
+        setMessage(`${barsOf(score, take.part)} neu eingesetzt. Der alte Anlauf bleibt: Tippe auf den Namen der Stimme.`);
+      }
       if (isClipped(samples)) {
         setMessage('Der Take ist übersteuert. Spiel mit mehr Abstand, etwa einen bis anderthalb Meter, oder etwas am Mikrofon vorbei.');
       }
       const instrument = latest.current.tracks.find((t) => t.id === trackId)?.instrument;
-      if (instrument) addPractice(instrument, 'studio', take.frames / take.sampleRate, 5);
+      if (instrument) addPractice(instrument, 'studio', samples.length / recording.sampleRate, 5);
+      return true;
     },
     [change],
   );
@@ -170,14 +193,15 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
       setCursor(recordFrom.current);
       const notes = journal.current;
       journal.current = null;
-      if (recording && was === 'recording' && trackId) await keepRecording(recording, trackId);
-      await notes?.discard();
+      const safe = recording && was === 'recording' && trackId ? await keepRecording(recording, trackId) : true;
+      if (safe) await notes?.discard();
     } else if (was === 'playing' && position !== null) {
       setCursor(Math.max(0, position));
     }
   }, [keepRecording]);
 
   const ensureLoaded = async (current: Project) => {
+    engine.current!.keepOnly(current.tracks.flatMap((t) => t.activeTake ?? []));
     for (const track of current.tracks) {
       const take = activeTake(track);
       if (take && !engine.current!.has(take.id)) {
@@ -220,13 +244,21 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
       await ensureLoaded(live.current.project);
       // Schon wieder in einem anderen Bereich? Dann nicht heimlich aufnehmen.
       if (!live.current.active) return;
-      recordFrom.current = live.current.cursor;
+      const from = loopRange ? loopRange.from : live.current.cursor;
+      recordFrom.current = from;
+      const base = activeTake(live.current.project.tracks.find((t) => t.id === trackId)!);
+      // Ganz vorn beginnt ein neuer Anlauf, mittendrin wird nur ersetzt, was man neu spielt.
+      const replaces = !!loopRange || (!!base && from > takeStart(base) + 0.05);
+      const early = replaces ? Math.min(FADE + 0.01, from) : 0;
+      spot.current = replaces ? { base, from, until: loopRange?.to ?? null } : null;
+      // Das Ende der Stelle kommt um die Verzögerung später am Mikrofon an.
+      recordUntil.current = loopRange ? loopRange.to + (latencyMs ?? engine.current!.estimateLatencyMs()) / 1000 + FADE + 0.1 : Infinity;
       const settings = loadSettings('takt', { sound: 'holz' });
       setCount(0);
-      journal.current = startJournal(project.id, trackId!, recordFrom.current);
+      journal.current = startJournal(project.id, trackId!, from - early, spot.current);
       setMode(project.countInBars > 0 ? 'countin' : 'recording');
       await engine.current!.play(live.current.project, recordFrom.current, {
-        record: { trackId: trackId!, latencyMs: device.latencyMs, sound: settings.sound as Sound },
+        record: { trackId: trackId!, latencyMs, sound: settings.sound as Sound, early },
       });
       const processing = engine.current!.processing;
       if (processing.length) setMessage(`Dein Gerät lässt sich ${processing.join(' und ')} nicht abstellen. Das kann lange Töne verfälschen.`);
@@ -301,15 +333,25 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
         where.current.textContent = `${name ? `${name} · ` : ''}Takt ${at.bar + 1}${at.fermata ? ' 𝄐' : ''}`;
       }
     };
+    // Vergrößert blättert die Ansicht mit, wie beim Umblättern in den Noten.
+    const follow = (seconds: number) => {
+      const box = scroller.current;
+      if (!box || zoom === 1) return;
+      const view = box.clientWidth - HEAD;
+      const x = (seconds / length) * view * zoom - box.scrollLeft;
+      if (x < 0 || x > view - 12) box.scrollLeft += x - 12;
+    };
     const loopDraw = () => {
       const position = engine.current!.position();
       if (position === null) draw(live.current.cursor);
       else {
+        follow(Math.max(0, position));
         const current = live.current.mode;
         if (current === 'countin' && position >= recordFrom.current) {
           live.current.mode = 'recording';
           setMode('recording');
         }
+        if (current === 'recording' && position > recordUntil.current) void stop();
         if (current === 'recording' && position > score.bars[score.bars.length - 1].time) setBars(score.bars.length + 4);
         if (current === 'playing' && !loop.on && live.current.end > 0 && position > live.current.stopAt) {
           stop().then(() => setCursor(0));
@@ -320,7 +362,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
     };
     loopDraw();
     return () => cancelAnimationFrame(frame);
-  }, [score, length, project.sections, loop.on, stop]);
+  }, [score, length, project.sections, loop.on, stop, zoom]);
 
   /** Für die Amsel: Vorzähler samt stillem Auftakt, danach der Schlag im Stück. */
   const conducted = useCallback(() => {
@@ -344,7 +386,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
     try {
       const result = await engine.current!.calibrate();
       if (result.ok) {
-        setDevice({ latencyMs: result.ms });
+        setLatency(result.ms);
         setMessage(`Gemessen: ${Math.round(result.ms)} ms. Neue Takes werden so weit nach vorn gerückt.`);
       } else {
         setMessage('Die Töne waren nicht sicher zu hören. Halte den Kopfhörer dicht ans Mikrofon, mach lauter und versuch es noch einmal.');
@@ -355,6 +397,56 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
     }
     setMode('stopped');
   };
+
+  /** Vergrößert um die Finger herum, sonst um die Abspielmarke. */
+  const zoomTo = (next: number, clientX?: number) => {
+    const box = scroller.current!;
+    const view = box.clientWidth - HEAD;
+    const width = view * zoom;
+    const value = Math.min(Math.max(1, (score.bars.length * WIDEST_BAR) / view), Math.max(1, next));
+    if (clientX !== undefined) {
+      const x = clientX - box.getBoundingClientRect().left - HEAD;
+      anchor.current = { part: (box.scrollLeft + x) / width, x };
+    } else {
+      const part = Math.max(0, engine.current!.position() ?? cursor) / length;
+      const x = part * width - box.scrollLeft;
+      anchor.current = { part, x: x >= 0 && x <= view ? x : view / 3 };
+    }
+    setZoom(value);
+  };
+  useLayoutEffect(() => {
+    const box = scroller.current!;
+    if (anchor.current) box.scrollLeft = anchor.current.part * (box.clientWidth - HEAD) * zoom - anchor.current.x;
+    anchor.current = null;
+  }, [zoom]);
+  const spread = (touches: React.TouchList) => Math.abs(touches[0].clientX - touches[1].clientX) + Math.abs(touches[0].clientY - touches[1].clientY);
+
+  // Takes aus älteren Versionen haben nur eine grobe Zeichnung.
+  useEffect(() => {
+    let done = false;
+    (async () => {
+      for (const { id, peaks, frames, sampleRate } of latest.current.tracks.flatMap((t) => activeTake(t) ?? [])) {
+        if (peaks.length >= Math.min(frames, peakCount(frames, sampleRate))) continue;
+        const audio = await loadAudio(id);
+        if (done) return;
+        if (!audio) continue;
+        const fine = peaksOf(audio.samples, audio.sampleRate);
+        change((p) => ({ ...p, tracks: p.tracks.map((t) => ({ ...t, takes: t.takes.map((x) => (x.id === id ? { ...x, peaks: fine } : x)) })) }), false);
+      }
+    })().catch((e) => console.warn('Wellenform nicht erneuert', e));
+    return () => {
+      done = true;
+    };
+  }, [change]);
+
+  // Kopfhörer gezogen: anhalten, sonst spielt der Lautsprecher in die Aufnahme.
+  const wasOutput = useRef(output);
+  useEffect(() => {
+    const before = wasOutput.current;
+    wasOutput.current = output;
+    if (output !== 'lautsprecher' || !before || before === 'lautsprecher' || live.current.mode === 'stopped' || live.current.mode === 'measuring') return;
+    stop().then(() => setMessage('Kopfhörer getrennt, deshalb angehalten. Was aufgenommen war, ist gespeichert.'));
+  }, [output, stop]);
 
   const run = async (label: string, action: () => Promise<void>) => {
     setBusy(label);
@@ -368,13 +460,13 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
     setBusy('');
   };
 
-  const scrub = (event: React.PointerEvent<HTMLElement>) => {
+  const scrub = (event: React.PointerEvent<HTMLElement> | React.MouseEvent<HTMLElement>) => {
     if (event.type === 'pointermove' && !event.buttons) return;
     const box = event.currentTarget.getBoundingClientRect();
     const seconds = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * length;
     // Auf ganze Schläge einrasten, so beginnt eine Aufnahme sauber.
     const snapped = snap(score, seconds);
-    if (event.type === 'pointerdown') event.currentTarget.setPointerCapture(event.pointerId);
+    if (event.type === 'pointerdown') event.currentTarget.setPointerCapture((event as React.PointerEvent).pointerId);
     if (mode === 'playing' && event.type === 'pointermove') return;
     seek(snapped);
   };
@@ -412,9 +504,27 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
         </p>
       )}
 
-      <div className="score">
+      <div
+        className="score"
+        ref={scroller}
+        onTouchStart={(e) => (pinch.current = e.touches.length === 2 ? { distance: spread(e.touches), zoom } : null)}
+        onTouchMove={(e) => {
+          if (!pinch.current || e.touches.length !== 2) return;
+          zoomTo((pinch.current.zoom * spread(e.touches)) / Math.max(1, pinch.current.distance), (e.touches[0].clientX + e.touches[1].clientX) / 2);
+        }}
+        onTouchEnd={() => (pinch.current = null)}
+      >
+        <div className="score-body" style={{ '--zoom': zoom } as React.CSSProperties}>
         <div className="ruler">
-          <span className="ruler-head">Takt</span>
+          <div className="ruler-head">
+            <button aria-label="Verkleinern" onClick={() => zoomTo(zoom / 2)} disabled={zoom <= 1}>
+              −
+            </button>
+            <span>Takt</span>
+            <button aria-label="Vergrößern" onClick={() => zoomTo(zoom * 2)}>
+              +
+            </button>
+          </div>
           <div className="ruler-bars" ref={ruler} onPointerDown={scrub} onPointerMove={scrub}>
             {score.bars.map((bar, i) => {
               const left = `${(bar.time / length) * 100}%`;
@@ -466,7 +576,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
                     </button>
                   </div>
                 </div>
-                <div className={`lane ${t.instrument}`} onPointerDown={scrub} onPointerMove={scrub}>
+                <div className={`lane ${t.instrument}`} onClick={scrub}>
                   {recording && isArmed ? (
                     <span className="lane-note rec">{mode === 'countin' ? 'gleich …' : 'nimmt auf'}</span>
                   ) : take ? (
@@ -501,8 +611,17 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
             <button onClick={() => setPanel({ kind: 'stage' })}>Bühne und Raum</button>
           </div>
         )}
-        {hasAudio && mode === 'stopped' && <p className="hint">Beim Aufnehmen Kopfhörer aufsetzen, sonst landen die anderen Stimmen mit im Take.</p>}
+        {hasAudio && mode === 'stopped' && output === null && (
+          <p className="hint">Beim Aufnehmen Kopfhörer aufsetzen, sonst landen die anderen Stimmen mit im Take.</p>
+        )}
+        </div>
       </div>
+
+      {mode === 'stopped' && (output === 'bluetooth' || (output === 'lautsprecher' && hasAudio)) && (
+        <p className="output-note" role="status">
+          {output === 'bluetooth' ? 'Bluetooth hinkt hinterher. Zum Aufnehmen besser ein Kabel.' : 'Kein Kopfhörer: Beim Aufnehmen kommen die anderen Stimmen mit ins Mikrofon.'}
+        </p>
+      )}
 
       <div className="transport">
         <div className="meterbar" aria-hidden="true">
@@ -532,7 +651,12 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
           >
             <i />
           </button>
-          <button className="loop" aria-pressed={loop.on} onClick={() => setPanel({ kind: 'loop' })} disabled={busyAudio}>
+          <button className="loop" aria-pressed={loop.on} onClick={() => {
+              // Die Stelle beginnt da, wo die Marke gerade steht.
+              const bar = barAt(score, cursor) + 1;
+              if (!loop.on) setLoop({ on: false, from: bar, to: bar + 3 });
+              setPanel({ kind: 'loop' });
+            }} disabled={busyAudio}>
             {loop.on ? `${loop.from}–${loop.to}` : 'A–B'}
           </button>
           <span className="clock" ref={clock} />
@@ -625,7 +749,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
                 {track.takes.map((take, i) => (
                   <li key={take.id}>
                     <button className="choose" aria-pressed={track.activeTake === take.id} onClick={() => changeTrack(track.id, { activeTake: take.id })}>
-                      {i + 1}. Anlauf · {formatTime(takeEnd(take) - take.start)} ·{' '}
+                      {i + 1}. Anlauf · {take.part ? `${barsOf(score, take.part)} neu` : formatTime(takeEnd(take) - take.start)} ·{' '}
                       {new Date(take.createdAt).toLocaleString('de', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}
                     </button>
                     <button
@@ -779,18 +903,19 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
 
           <h3>Einmessen</h3>
           <p className="hint">
-            {device.latencyMs === null ? 'Noch nicht eingemessen, der Versatz wird geschätzt.' : `Gemessen: ${Math.round(device.latencyMs)} ms.`} Zum Messen den Kopfhörer
+            {output === 'bluetooth' && 'Gilt für Bluetooth, das Kabel hat einen eigenen Wert. '}
+            {latencyMs === null ? 'Noch nicht eingemessen, der Versatz wird geschätzt.' : `Gemessen: ${Math.round(latencyMs)} ms.`} Zum Messen den Kopfhörer
             ans Mikrofon halten und die Lautstärke hochdrehen. Mit Bluetooth ist der Versatz groß und schwankt, nimm lieber ein Kabel.
           </p>
           <div className="choices">
             <button onClick={measure} disabled={mode !== 'stopped'}>
               {mode === 'measuring' ? 'Hört zu …' : 'Messen'}
             </button>
-            <button onClick={() => setDevice({ latencyMs: null })}>Schätzen</button>
+            <button onClick={() => setLatency(null)}>Schätzen</button>
           </div>
           <label className="slider">
-            <span>Von Hand {device.latencyMs === null ? '–' : `${Math.round(device.latencyMs)} ms`}</span>
-            <input type="range" min={0} max={500} value={device.latencyMs ?? 120} onChange={(e) => setDevice({ latencyMs: Number(e.target.value) })} />
+            <span>Von Hand {latencyMs === null ? '–' : `${Math.round(latencyMs)} ms`}</span>
+            <input type="range" min={0} max={500} value={latencyMs ?? 120} onChange={(e) => setLatency(Number(e.target.value))} />
           </label>
           {message && <p className="hint">{message}</p>}
 
@@ -802,8 +927,8 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
       )}
 
       {panel?.kind === 'loop' && (
-        <Drawer title="Schleife" onClose={() => setPanel(null)}>
-          <p className="hint">Eine Stelle immer wieder hören, in ganzen Takten.</p>
+        <Drawer title="Stelle" onClose={() => setPanel(null)}>
+          <p className="hint">Diese Takte wiederholen sich beim Abspielen. Nimmst du auf, werden nur sie ersetzt, davor und danach bleibt alles stehen.</p>
           {(['from', 'to'] as const).map((edge) => (
             <div key={edge} className="stepper">
               <span>{edge === 'from' ? 'Von Takt' : 'Bis Takt'}</span>
@@ -832,7 +957,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
                 setPanel(null);
               }}
             >
-              {loop.on ? 'Schleife aus' : 'Schleife an'}
+              {loop.on ? 'Ganzes Stück' : 'Nur diese Stelle'}
             </button>
           </div>
         </Drawer>

@@ -3,7 +3,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { meterById } from '../takt/meters';
 import { clampBpm } from '../takt/tempo';
-import { newId, type Project, type Take, type Track } from './model';
+import { MAX_PEAKS, newId, type Project, type Take, type Track } from './model';
 import type { Section } from './score';
 import { PRESETS, ROOMS, type Tone } from './stage';
 import { decodeWav, encodeWav } from './wav';
@@ -93,7 +93,8 @@ export function unpackProject(bytes: Uint8Array): { project: Project; audio: Map
         frames: decoded.samples.length,
         start: number(take.start, 0, 0, 36000),
         nudgeMs: number(take.nudgeMs, 0, -2000, 2000),
-        peaks: Array.isArray(take.peaks) ? take.peaks.slice(0, 2000).map((p: unknown) => number(p, 0, 0, 1)) : [],
+        peaks: Array.isArray(take.peaks) ? take.peaks.slice(0, MAX_PEAKS).map((p: unknown) => number(p, 0, 0, 1)) : [],
+        part: take.part ? { from: number(take.part.from, 0, 0, 36000), to: number(take.part.to, 0, 0, 36000) } : undefined,
       });
     }
     return {

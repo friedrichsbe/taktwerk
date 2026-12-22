@@ -1,8 +1,9 @@
 // Während der Aufnahme wandert der Ton sekundenweise in die Datenbank. Stürzt die App ab
 // oder wird sie beendet, liegt er noch da und wird beim nächsten Start zum Take.
 
-import { newId, peaksOf, toInt16, type Project, type Take } from './model';
+import { newId, toInt16, type Project } from './model';
 import { listProjects, loadAudio, removeAudio, saveAudio, saveProject } from './store';
+import { storeTake, type Spot } from './takes';
 
 interface Note {
   id: string;
@@ -10,6 +11,8 @@ interface Note {
   trackId: string;
   start: number;
   sampleRate: number;
+  /** Ersetzt nur eine Stelle in einem vorhandenen Take. */
+  spot: { baseId: string | null; from: number; until: number | null } | null;
 }
 
 const KEY = 'aufnahme';
@@ -26,7 +29,7 @@ export function concat<T extends Float32Array | Int16Array>(parts: T[]): T {
   return out;
 }
 
-export function startJournal(projectId: string, trackId: string, start: number) {
+export function startJournal(projectId: string, trackId: string, start: number, spot: Spot | null = null) {
   const id = newId();
   let pending: Float32Array[] = [];
   let length = 0;
@@ -36,7 +39,8 @@ export function startJournal(projectId: string, trackId: string, start: number) 
   return {
     add(chunk: Float32Array, sampleRate: number) {
       if (index === 0 && length === 0) {
-        const note: Note = { id, projectId, trackId, start, sampleRate };
+        const into = spot && { baseId: spot.base?.id ?? null, from: spot.from, until: spot.until };
+        const note: Note = { id, projectId, trackId, start, sampleRate, spot: into };
         localStorage.setItem(KEY, JSON.stringify(note));
       }
       pending.push(chunk);
@@ -78,9 +82,8 @@ export async function recover(): Promise<string | null> {
   const project: Project | undefined = (await listProjects()).find((p) => p.id === note.projectId);
   const track = project?.tracks.find((t) => t.id === note.trackId);
   if (project && track && parts.length) {
-    const samples = concat(parts);
-    const take: Take = { id: newId(), createdAt: Date.now(), sampleRate: note.sampleRate, frames: samples.length, start: note.start, nudgeMs: 0, peaks: peaksOf(samples) };
-    await saveAudio(take.id, { samples, sampleRate: note.sampleRate });
+    const base = track.takes.find((t) => t.id === note.spot?.baseId) ?? null;
+    const take = await storeTake({ samples: concat(parts), sampleRate: note.sampleRate }, note.start, note.spot && { ...note.spot, base });
     track.takes.push(take);
     track.activeTake = take.id;
     await saveProject({ ...project, updatedAt: Date.now() });

@@ -182,6 +182,11 @@ export class StudioEngine {
     return Math.round(((ctx.outputLatency || 0) + (ctx.baseLatency || 0) + 0.02) * 1000);
   }
 
+  /** Wirft Ton aus dem Speicher, der nicht mehr gewählt ist: Vier Minuten belegen fast 50 MB. */
+  keepOnly(takeIds: string[]) {
+    for (const id of this.buffers.keys()) if (!takeIds.includes(id)) this.buffers.delete(id);
+  }
+
   has(takeId: string) {
     return this.buffers.has(takeId);
   }
@@ -215,12 +220,13 @@ export class StudioEngine {
 
   /**
    * Spielt ab `from`. Mit `record` wird nach dem Vorzähler aufgenommen; die Spur,
-   * auf die aufgenommen wird, schweigt dabei.
+   * auf die aufgenommen wird, schweigt dabei. `early`: so viel früher beginnt die Aufnahme,
+   * damit ein Übergang Platz hat.
    */
   async play(
     project: Project,
     from: number,
-    { record, loop }: { record?: { trackId: string; latencyMs: number | null; sound: Sound }; loop?: { from: number; to: number } } = {},
+    { record, loop }: { record?: { trackId: string; latencyMs: number | null; sound: Sound; early?: number }; loop?: { from: number; to: number } } = {},
   ) {
     if (record) loop = undefined;
     if (loop) from = loop.from;
@@ -282,8 +288,9 @@ export class StudioEngine {
 
     if (record && capture) {
       const latencyMs = record.latencyMs ?? this.estimateLatencyMs();
-      capture.start = from;
-      capture.node.port.postMessage({ type: 'start', from: startFrame + Math.round((latencyMs / 1000) * ctx.sampleRate) });
+      const early = record.early ?? 0;
+      capture.start = from - early;
+      capture.node.port.postMessage({ type: 'start', from: startFrame + Math.round((latencyMs / 1000 - early) * ctx.sampleRate) });
       this.capture = capture;
     }
   }
