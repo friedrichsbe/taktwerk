@@ -17,9 +17,8 @@ import {
   PROFILES,
   REFERENCES,
   TUNINGS,
-  type Notation,
-  type ProfileId,
 } from './notes';
+import { readTuner, TUNER_DEFAULTS } from './preferences';
 import { Staff } from './Staff';
 import { Tendencies } from './Tendencies';
 import { Collector, record, type Stats } from './tendency';
@@ -27,12 +26,10 @@ import { Collector, record, type Stats } from './tendency';
 const IN_TUNE = 3;
 const HISTORY = 110; // etwa fünf Sekunden
 
-const DEFAULTS = { profile: 'trompete' as ProfileId, a4: 442, notation: 'de' as Notation, tuning: 'standard', micAllowed: false, collect: false };
-
 const decimal = (value: number) => value.toFixed(1).replace('.', ',');
 
 export function TunerScreen() {
-  const [settings, setSettings] = useState(() => loadSettings('tuner', DEFAULTS));
+  const [settings, setSettings] = useState(readTuner);
   const [wanted, setWanted] = useState(settings.micAllowed);
   const [problem, setProblem] = useState('');
   const [reading, setReading] = useState<Reading>({ hz: null, peak: 0 });
@@ -52,7 +49,7 @@ export function TunerScreen() {
   const profile = PROFILES.find((p) => p.id === settings.profile) ?? PROFILES[0];
   const tuning = TUNINGS.find((t) => t.id === settings.tuning) ?? TUNINGS[0];
   const guitar = profile.id === 'gitarre';
-  const change = (part: Partial<typeof DEFAULTS>) => setSettings((s) => ({ ...s, ...part }));
+  const change = (part: Partial<typeof TUNER_DEFAULTS>) => setSettings((s) => ({ ...s, ...part }));
 
   useEffect(() => saveSettings('tuner', settings), [settings]);
 

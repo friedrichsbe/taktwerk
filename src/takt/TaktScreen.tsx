@@ -4,7 +4,10 @@ import { useBack } from '../back';
 import { currentInstrument, sitWhile } from '../heft/practice';
 import { loadSettings, saveSettings } from '../settings';
 import { Amsel } from './Amsel';
+import { Desk } from './DeskScreen';
+import { changeDesk, readDesk, useDesk } from './desk';
 import { buildPattern, DEFAULT_METER, defaultLevels, meterById, METERS, unitCount, type Level } from './meters';
+import { MIN_PRACTICE_MS, practised, type Piece } from './pieces';
 import { clampBpm, tapTempo, tempoTerm } from './tempo';
 import { Trainer } from './Trainer';
 
@@ -98,6 +101,9 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
   // Notenständer: Nur noch die Amsel und die Zählzeiten, für den Blick aus der Entfernung.
   const [stand, setStand] = useState(false);
   const taps = useRef<number[]>([]);
+  const [deskOpen, setDeskOpen] = useState(false);
+  const desk = useDesk();
+  const piece = desk.pieces.find((p) => p.id === desk.current);
 
   const bpm = clampBpm(settings.bpm);
   const meter = meterById(settings.meter);
@@ -138,7 +144,29 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
   }, []);
 
   useWakeLock(running);
-  useEffect(() => (running ? sitWhile(currentInstrument(), 'takt') : undefined), [running]);
+  const instrument = piece?.instrument;
+  useEffect(() => (running ? sitWhile(instrument ?? currentInstrument(), 'takt') : undefined), [running, instrument]);
+
+  // Nach dem Abwinken steht beim Stück, wie schnell es zuletzt ging.
+  const played = useRef({ bpm: shown, meter: meter.id });
+  if (running) played.current = { bpm: shown, meter: meter.id };
+  useEffect(() => {
+    if (!running || !desk.current) return;
+    const began = performance.now();
+    return () => {
+      if (performance.now() - began < MIN_PRACTICE_MS) return;
+      changeDesk({ pieces: practised(readDesk().pieces, desk.current, played.current.bpm, played.current.meter, Date.now()) });
+    };
+  }, [running, desk.current]);
+  /** Ein Stück vom Pult: sein Tempo, sein Takt und sein Ziel für die Treppe. */
+  const practise = (next: Piece, tempo: number) => {
+    metronome.stop();
+    setRunning(false);
+    setClimbed(null);
+    change({ bpm: clampBpm(tempo), meter: next.meter, trainer: { ...trainer, target: next.goal } });
+    changeDesk({ current: next.id });
+    setDeskOpen(false);
+  };
   useEffect(() => onRunning?.(running, shown), [running, shown]);
 
   // Vibrieren im Takt, passend zur Betonung.
@@ -213,10 +241,20 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
   return (
     <div className={stand ? 'takt stand' : 'takt'}>
       <header>
-        <div>
-          <h1>Takt</h1>
-          <p aria-live="polite">{remark}</p>
-        </div>
+        {piece ? (
+          <button className="strip" onClick={() => setDeskOpen(true)}>
+            <strong>{piece.name}</strong>
+            <span aria-live="polite">{failed ? remark : `Zuletzt ${piece.now}, Ziel ${piece.goal}`}</span>
+          </button>
+        ) : (
+          <div>
+            <h1>Takt</h1>
+            <p aria-live="polite">{remark}</p>
+            <button className="strip small" onClick={() => setDeskOpen(true)}>
+              Stück aufs Pult legen
+            </button>
+          </div>
+        )}
         <button
           className="meter"
           onClick={() => setDrawer(drawer === 'meter' ? null : 'meter')}
@@ -344,6 +382,7 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
           )}
         </div>
       )}
+      {deskOpen && <Desk bpm={bpm} meter={meter.id} onPractise={practise} onClose={() => setDeskOpen(false)} />}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { Drawer } from '../Drawer';
 import { saveFile } from '../share';
 import { InstrumentIcon, INSTRUMENTS } from '../studio/InstrumentIcon';
 import type { Instrument } from '../studio/model';
+import { useLineup } from '../start/lineup';
 import { NoteSign } from './NoteSign';
 import {
   chooseInstrument,
@@ -20,13 +21,14 @@ import {
   type Entry,
   type Source,
 } from './practice';
+import { SettingsScreen } from './SettingsScreen';
 
 const SOURCES: Record<Source, string> = { takt: 'mit Takt', tuner: 'am Tuner', studio: 'im Studio', hand: 'nachgetragen' };
 const NAMES: Record<Instrument, string> = { trompete: 'Trompete', gitarre: 'Gitarre', andere: 'Anderes' };
 
 type Editing = { id: string | null; date: string; minutes: number; instrument: Instrument; note: string };
 
-export function HeftScreen() {
+export function HeftScreen({ onArrive }: { onArrive: () => void }) {
   const [entries, setEntries] = useState(readEntries);
   const [instrument, setInstrument] = useState(currentInstrument);
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
@@ -34,6 +36,8 @@ export function HeftScreen() {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [undo, setUndo] = useState<Entry | null>(null);
   const [problem, setProblem] = useState('');
+  const [settings, setSettings] = useState(false);
+  const lineup = useLineup();
 
   // Läuft der Takt weiter, wächst sein Eintrag, während man hier liest.
   useEffect(() => {
@@ -107,6 +111,21 @@ export function HeftScreen() {
     setDay(null);
   };
 
+  if (settings) {
+    return (
+      <div className="heft">
+        <SettingsScreen
+          onArrive={onArrive}
+          onClose={() => {
+            setEntries(readEntries());
+            setInstrument(currentInstrument());
+            setSettings(false);
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="heft">
       <div className="pages">
@@ -118,16 +137,24 @@ export function HeftScreen() {
           <button className="log" onClick={() => setEditing({ id: null, date: dayKey(now), minutes: 15, instrument, note: '' })}>
             Nachtragen
           </button>
+          <button className="faders" aria-label="Einstellungen" onClick={() => setSettings(true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 3 V21 M12 3 V21 M19 3 V21" />
+              <path className="knob" d="M2 14 L8 13.6 L8 18 L2 18 Z M9 6 L15 6.4 L15 10.4 L9 10 Z M16 12 L22 11.6 L22 16 L16 16 Z" />
+            </svg>
+          </button>
         </header>
 
-        <div className="counting" role="group" aria-label="Takt und Tuner zählen für">
-          <span>Gerade übst du</span>
-          {(['trompete', 'gitarre'] as const).map((id) => (
-            <button key={id} aria-pressed={instrument === id} onClick={() => pick(id)}>
-              {NAMES[id]}
-            </button>
-          ))}
-        </div>
+        {lineup.trompete && lineup.gitarre && (
+          <div className="counting" role="group" aria-label="Takt und Tuner zählen für">
+            <span>Gerade übst du</span>
+            {(['trompete', 'gitarre'] as const).map((id) => (
+              <button key={id} aria-pressed={instrument === id} onClick={() => pick(id)}>
+                {NAMES[id]}
+              </button>
+            ))}
+          </div>
+        )}
 
         <section className="calendar">
           <div className="month">

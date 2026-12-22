@@ -3,6 +3,7 @@
 import { zipSync, type Zippable } from 'fflate';
 import { safeFileName, saveFile } from '../share';
 import { readEntries } from '../heft/practice';
+import { readDesk } from '../takt/desk';
 import { packAll, packProject, type Audio } from './bundle';
 import { activeTake, duration, resample, takeStart, type Project } from './model';
 import { renderMix } from './engine';
@@ -72,5 +73,5 @@ export async function exportEverything(projects: Project[]) {
   const bundles: { name: string; bytes: Uint8Array }[] = [];
   for (const project of projects) bundles.push({ name: safeFileName(project.title), bytes: await bundle(project) });
   const date = new Date().toISOString().slice(0, 10);
-  await saveFile(`Taktwerk Sicherung ${date}.zip`, packAll(bundles, readEntries()), 'application/zip');
+  await saveFile(`Taktwerk Sicherung ${date}.zip`, packAll(bundles, readEntries(), readDesk().pieces), 'application/zip');
 }

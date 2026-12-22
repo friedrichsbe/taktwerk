@@ -1,18 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { mergeEntries, readEntries, writeEntries } from '../heft/practice';
-import { unpackAll, unpackProject } from './bundle';
-import { exportEverything } from './export';
+import { archiveProblem, audioBytes, backUp, megabytes, readArchive, tidy } from './archive';
 import { InstrumentIcon } from './InstrumentIcon';
-import { recover } from './journal';
 import { activeTake, duration, newProject, TEMPLATES, type Project } from './model';
 import { ProjectScreen } from './ProjectScreen';
-import { collectGarbage, keepStorage, listProjects, removeProject, saveAudio, saveProject } from './store';
+import { keepStorage, listProjects, removeProject, saveProject } from './store';
 import { formatTime } from './score';
-
-const megabytes = (bytes: number) => `${Math.max(0.1, bytes / 1e6).toFixed(1).replace('.', ',')} MB`;
-
-// Nur einmal je App-Start: Danach darf nichts mehr gelöscht werden, was „Rückgängig“ noch braucht.
-let cleaned: Promise<void> | null = null;
 
 export function StudioScreen({ active }: { active: boolean }) {
   const [projects, setProjects] = useState<Project[] | null>(null);
@@ -25,23 +17,24 @@ export function StudioScreen({ active }: { active: boolean }) {
   const picker = useRef<HTMLInputElement>(null);
 
   const reload = () => listProjects().then(setProjects);
-  const size = projects?.flatMap((p) => p.tracks.flatMap((t) => t.takes)).reduce((sum, take) => sum + take.frames * 2, 0) ?? 0;
+  const size = audioBytes(projects ?? []);
 
   useEffect(() => {
     navigator.storage?.estimate?.().then((e) => setUsed(e.usage ?? null), () => {});
   }, [projects]);
 
   useEffect(() => {
-    // Erst retten, dann aufräumen: Die Zwischenstücke gehören noch zu keinem Stück.
-    cleaned ??= recover()
+    tidy()
       .then((title) => title && setNotice(`Die unterbrochene Aufnahme in „${title}“ ist gerettet.`))
-      .then(collectGarbage)
-      .catch((e) => console.warn('Aufräumen fehlgeschlagen', e));
-    cleaned.then(reload).catch((e) => {
-      console.error(e);
-      setError('Der Speicher des Geräts lässt sich nicht öffnen. Im privaten Modus geht das Studio nicht.');
-      setProjects([]);
-    });
+      .then(reload)
+      .catch((e) => {
+        console.error(e);
+        setError('Der Speicher des Geräts lässt sich nicht öffnen. Im privaten Modus geht das Studio nicht.');
+        setProjects([]);
+      });
+    // Aus einer Sicherung kam etwas dazu, vielleicht über die Einstellungen.
+    window.addEventListener('taktwerk:archive', reload);
+    return () => window.removeEventListener('taktwerk:archive', reload);
   }, []);
 
   useEffect(() => {
@@ -59,43 +52,16 @@ export function StudioScreen({ active }: { active: boolean }) {
 
   const create = (template: (typeof TEMPLATES)[number]) => add(newProject(`Stück ${(projects?.length ?? 0) + 1}`, template));
 
-  const keepAudio = async (audio: ReturnType<typeof unpackProject>['audio']) => {
-    await cleaned; // sonst könnte das Aufräumen den neuen Ton gleich wieder mitnehmen
-    for (const [id, data] of audio) await saveAudio(id, data);
-  };
-
   const importFile = async (file: File) => {
     setError('');
     setNotice('');
     setBusy(true);
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const everything = unpackAll(bytes);
-      if (!everything) {
-        // Ein einzelnes Stück wird immer als neues angelegt.
-        const { project, audio } = unpackProject(bytes);
-        await keepAudio(audio);
-        await add(project);
-      } else {
-        const present = new Set((await listProjects()).map((p) => p.id));
-        let restored = 0;
-        for (const bundle of everything.bundles) {
-          const { project, audio, originalId } = unpackProject(bundle);
-          // Was noch da ist, bleibt unangetastet.
-          if (originalId && present.has(originalId)) continue;
-          await keepAudio(audio);
-          await saveProject({ ...project, id: originalId ?? project.id });
-          restored++;
-        }
-        writeEntries(mergeEntries(readEntries(), everything.practice));
-        keepStorage();
-        await reload();
-        const kept = everything.bundles.length - restored;
-        setNotice(`Zurückgeholt: ${restored} ${restored === 1 ? 'Stück' : 'Stücke'} und das Übungsheft.${kept ? ` Schon da: ${kept}.` : ''}`);
-      }
+      const { project, text } = await readArchive(file);
+      if (project) setOpenId(project.id);
+      else setNotice(text);
     } catch (e) {
-      console.error(e);
-      setError(e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'Die Datei ließ sich nicht lesen.');
+      setError(archiveProblem(e));
     }
     setBusy(false);
   };
@@ -105,8 +71,7 @@ export function StudioScreen({ active }: { active: boolean }) {
     setNotice('');
     setBusy(true);
     try {
-      await exportEverything(projects ?? []);
-      localStorage.setItem('gesichert', String(Date.now()));
+      await backUp();
     } catch (e) {
       console.error(e);
       setError('Die Sicherung ist fehlgeschlagen.');

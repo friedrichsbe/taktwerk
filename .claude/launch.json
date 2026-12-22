@@ -22,7 +22,7 @@
     {
       "name": "entwuerfe",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["design/preview.mjs"],
+      "runtimeArgs": ["design/preview.mjs", "ankommen"],
       "port": 8124
     }
   ]

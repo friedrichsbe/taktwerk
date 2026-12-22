@@ -188,7 +188,8 @@ describe('WAV und Sicherung', () => {
   test('Gesamtsicherung bringt alle Stücke und das Heft zurück', () => {
     const entry: Entry = { id: 'h', startedAt: 1, endedAt: 2, seconds: 60, instrument: 'gitarre', source: 'hand' };
     const bundles = ['Eins', 'Zwei'].map((name) => ({ name, bytes: packProject(newProject(name), new Map()) }));
-    const back = unpackAll(packAll(bundles, [entry]))!;
+    const back = unpackAll(packAll(bundles, [entry], ['Pult']))!;
+    expect(back.pieces).toEqual(['Pult']);
     expect(back.bundles.map((b) => unpackProject(b).project.title)).toEqual(['Eins', 'Zwei']);
     expect(mergeEntries([], back.practice)).toEqual([entry]);
     // Eine einzelne Sicherung ist keine Gesamtsicherung.

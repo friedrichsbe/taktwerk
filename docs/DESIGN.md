@@ -2,6 +2,7 @@
 
 **Gewählt am 21.12.2026: Richtung B, „Die Amsel dirigiert“.** Scherenschnitt, eine Amsel als Dirigent.
 Vorlage: `design/canvas/project/Amsel.dc.html` (online: https://claude.ai/artifact/WznBH9EsQB9Yr275r52Nzs).
+Erster Start, Übungstempi und Einstellungen: `design/ankommen/`, freigegeben am 22.12.2026.
 
 Dieses Dokument ersetzt die visuellen Vorgaben in Sektion 10 des PRD (Farben, Schriften, „Precision Flat Minimalism“).
 

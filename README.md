@@ -7,6 +7,7 @@ Begleiter für Trompete und Gitarre. Ohne Netz, ohne Konto: Alles bleibt auf dem
 - **Takt:** Metronom auf der Audio-Uhr mit einer Amsel, die dirigiert. 20 bis 300 Schläge, 14 Taktarten
   samt 5/4 und 7/8, Betonungen je Zählzeit, Unterteilung mit Swing, fünf Klänge. Tempo-Treppe mit
   stillem Takt zum Selberzählen. Antippen der Bühne macht daraus einen Notenständer.
+  Übungstempi je Stück: Die App merkt sich, wie schnell es zuletzt ging und wohin es soll.
 - **Tuner:** transponierend (B, C, Es, F) oder Gitarrensaiten, a′ von 432 bis 448 Hz, Notenbild,
   Verlauf der letzten Sekunden, Referenzton. Auf Wunsch merkt er sich, welche Töne gern zu hoch oder
   zu tief geraten.
@@ -14,9 +15,11 @@ Begleiter für Trompete und Gitarre. Ohne Netz, ohne Konto: Alles bleibt auf dem
   Einmessen der Verzögerung. Einzelne Takte neu einspielen, Zoom, Hinweis bei Bluetooth und ohne Kopfhörer. Ablauf mit Probenbuchstaben (Taktwechsel, accel. und rit., Fermate,
   Wiederholung), dirigiert von der Amsel. Klang je Stimme, Bühne zum Platzieren, vier Räume.
   Ausgabe als WAV, als einzelne Stimmen oder als Sicherung.
-- **Heft:** schreibt die Übezeit mit, als Kalender in Notenwerten. Nachtragen, CSV und JSON.
+- **Heft:** schreibt die Übezeit mit, als Kalender in Notenwerten. Nachtragen, CSV und JSON. Von hier geht es zu den
+  Einstellungen (Besetzung, Stimmton, Verzögerung, Sicherung).
+- **Erster Start:** drei Schritte, jeder lässt sich auslassen.
 
-Noch nicht gebaut (siehe `docs/PRD.md`): Einrichtung beim ersten Start, hell/dunkel umschalten,
+Noch nicht gebaut (siehe `docs/PRD.md`): hell/dunkel umschalten,
 FLAC-Verkleinerung, eigene Android-Audio-Brücke (Oboe). Die Web-Fassung ist noch nirgends veröffentlicht.
 
 ## Befehle

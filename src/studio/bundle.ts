@@ -134,20 +134,20 @@ export function unpackProject(bytes: Uint8Array): { project: Project; audio: Map
 }
 
 /** Alles auf einmal: jedes Stück als eigene Sicherung, dazu das Übungsheft. */
-export function packAll(bundles: { name: string; bytes: Uint8Array }[], practice: unknown): Uint8Array {
-  const files: Zippable = { 'heft.json': strToU8(JSON.stringify(practice)) };
+export function packAll(bundles: { name: string; bytes: Uint8Array }[], practice: unknown, pieces: unknown): Uint8Array {
+  const files: Zippable = { 'heft.json': strToU8(JSON.stringify(practice)), 'pult.json': strToU8(JSON.stringify(pieces)) };
   bundles.forEach(({ name, bytes }, i) => (files[`${String(i + 1).padStart(2, '0')} ${name}${SUFFIX}`] = [bytes, { level: 0 }]));
   return zipSync(files);
 }
 
 /** Ist es eine Gesamtsicherung? Dann ihre Stücke und das Heft, sonst `null`. */
-export function unpackAll(bytes: Uint8Array): { bundles: Uint8Array[]; practice: unknown } | null {
+export function unpackAll(bytes: Uint8Array): { bundles: Uint8Array[]; practice: unknown; pieces: unknown } | null {
   let total = 0;
   let single = false;
   const files = unzipSync(bytes, {
     filter: (file) => {
       if (file.name === 'manifest.json') single = true;
-      const wanted = file.name === 'heft.json' || file.name.endsWith(SUFFIX);
+      const wanted = file.name === 'heft.json' || file.name === 'pult.json' || file.name.endsWith(SUFFIX);
       if (wanted) total += file.originalSize;
       if (total > MAX_BYTES) throw new Error('Die Sicherung ist zu groß.');
       return wanted;
@@ -160,5 +160,7 @@ export function unpackAll(bytes: Uint8Array): { bundles: Uint8Array[]; practice:
       .sort()
       .map((name) => files[name]),
     practice: files['heft.json'] ? JSON.parse(strFromU8(files['heft.json'])) : [],
+    // Kam mit 0.3 dazu.
+    pieces: files['pult.json'] ? JSON.parse(strFromU8(files['pult.json'])) : [],
   };
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ViewActive } from './back';
 import { HeftScreen } from './heft/HeftScreen';
+import { Arrival, isNew } from './start/Arrival';
 import { StudioScreen } from './studio/StudioScreen';
 import { TaktScreen } from './takt/TaktScreen';
 import { TunerScreen } from './tuner/TunerScreen';
@@ -15,10 +16,25 @@ const TABS = [
 export function App() {
   const [tab, setTab] = useState('takt');
   const [studioSeen, setStudioSeen] = useState(false);
+  const [arriving, setArriving] = useState<'first' | 'again' | null>(() => (isNew() ? 'first' : null));
   const open = (id: string) => {
     if (id === 'studio') setStudioSeen(true);
     setTab(id);
   };
+
+  if (arriving) {
+    return (
+      <div className="app">
+        <Arrival
+          again={arriving === 'again'}
+          onDone={() => {
+            setStudioSeen(tab === 'studio');
+            setArriving(null);
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="app">
@@ -44,7 +60,7 @@ export function App() {
         )}
         {tab === 'heft' && (
           <div className="view">
-            <HeftScreen />
+            <HeftScreen onArrive={() => setArriving('again')} />
           </div>
         )}
       </main>

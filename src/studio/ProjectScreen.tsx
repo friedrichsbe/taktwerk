@@ -9,6 +9,7 @@ import { loadSettings, saveSettings } from '../settings';
 import { Amsel } from '../takt/Amsel';
 import { METERS } from '../takt/meters';
 import { clampBpm } from '../takt/tempo';
+import { DelayPanel, measureDelay, useDelays } from './Delay';
 import { StudioEngine, type Recording } from './engine';
 import { DEFAULT_ROOM_AMOUNT, PRESETS, ROOMS, toneOf } from './stage';
 import { StagePlan } from './StagePlan';
@@ -28,8 +29,6 @@ const CLICK_MODES: { id: ClickMode; label: string }[] = [
   { id: 'vorzaehler', label: 'Nur Vorzähler' },
   { id: 'immer', label: 'Immer' },
 ];
-/** Bluetooth braucht viel länger als ein Kabel, deshalb merkt sich die App beides getrennt. */
-const DEVICE_DEFAULTS = { latencyMs: null as number | null, bluetoothMs: null as number | null };
 /** Breite der Stimmenköpfe, wie in styles.css. */
 const HEAD = 160;
 /** So breit wird ein Takt höchstens gezogen. */
@@ -68,15 +67,13 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
   const [busy, setBusy] = useState('');
   const [undo, setUndo] = useState<{ text: string; before: Project; after: Project } | null>(null);
   const [loop, setLoop] = useState<{ on: boolean; from: number; to: number }>({ on: false, from: 1, to: 4 });
-  const [device, setDevice] = useState(() => loadSettings('studio', DEVICE_DEFAULTS));
   const [bars, setBars] = useState(8);
   const [count, setCount] = useState(0);
   const [rulerWidth, setRulerWidth] = useState(240);
   const [zoom, setZoom] = useState(1);
   const output = useOutput();
-  const latencyKey = output === 'bluetooth' ? 'bluetoothMs' : 'latencyMs';
-  const latencyMs = device[latencyKey];
-  const setLatency = (ms: number | null) => setDevice((d) => ({ ...d, [latencyKey]: ms }));
+  const way = output === 'bluetooth' ? 'bluetoothMs' : 'latencyMs';
+  const latencyMs = useDelays()[way];
 
   const engine = useRef<StudioEngine | null>(null);
   engine.current ??= new StudioEngine();
@@ -151,7 +148,6 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
   }, []);
 
   useEffect(() => engine.current!.setMix(project), [project]);
-  useEffect(() => saveSettings('studio', device), [device]);
 
   const keepRecording = useCallback(
     async (recording: Recording, trackId: string) => {
@@ -383,18 +379,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
   const measure = async () => {
     setMessage('');
     setMode('measuring');
-    try {
-      const result = await engine.current!.calibrate();
-      if (result.ok) {
-        setLatency(result.ms);
-        setMessage(`Gemessen: ${Math.round(result.ms)} ms. Neue Takes werden so weit nach vorn gerückt.`);
-      } else {
-        setMessage('Die Töne waren nicht sicher zu hören. Halte den Kopfhörer dicht ans Mikrofon, mach lauter und versuch es noch einmal.');
-      }
-    } catch (e) {
-      console.error(e);
-      setMessage(microphoneProblem(e));
-    }
+    setMessage((await measureDelay(engine.current!, way)).text);
     setMode('stopped');
   };
 
@@ -902,21 +887,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
           </div>
 
           <h3>Einmessen</h3>
-          <p className="hint">
-            {output === 'bluetooth' && 'Gilt für Bluetooth, das Kabel hat einen eigenen Wert. '}
-            {latencyMs === null ? 'Noch nicht eingemessen, der Versatz wird geschätzt.' : `Gemessen: ${Math.round(latencyMs)} ms.`} Zum Messen den Kopfhörer
-            ans Mikrofon halten und die Lautstärke hochdrehen. Mit Bluetooth ist der Versatz groß und schwankt, nimm lieber ein Kabel.
-          </p>
-          <div className="choices">
-            <button onClick={measure} disabled={mode !== 'stopped'}>
-              {mode === 'measuring' ? 'Hört zu …' : 'Messen'}
-            </button>
-            <button onClick={() => setLatency(null)}>Schätzen</button>
-          </div>
-          <label className="slider">
-            <span>Von Hand {latencyMs === null ? '–' : `${Math.round(latencyMs)} ms`}</span>
-            <input type="range" min={0} max={500} value={latencyMs ?? 120} onChange={(e) => setLatency(Number(e.target.value))} />
-          </label>
+          <DelayPanel way={way} measuring={mode === 'measuring'} disabled={mode !== 'stopped'} onMeasure={measure} />
           {message && <p className="hint">{message}</p>}
 
           <label className="field">

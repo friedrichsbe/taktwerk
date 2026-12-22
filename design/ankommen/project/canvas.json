@@ -1,0 +1,87 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-22T08:00:00Z"
+ },
+ "title": "Taktwerk 0.3: Ankommen",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "1 · Was spielst du?",
+   "is_interactive": true
+  },
+  "Ton.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "2 · Spiel mir einen Ton",
+   "is_interactive": true
+  },
+  "Kopfhoerer.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "3 · Kopfhörer einmessen",
+   "is_interactive": true
+  },
+  "Takt.dc.html": {
+   "x": 1530,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Takt mit Stück auf dem Pult",
+   "is_interactive": true
+  },
+  "Tempi.dc.html": {
+   "x": 2000,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Übungstempi",
+   "is_interactive": true
+  },
+  "Einstellungen.dc.html": {
+   "x": 2590,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Einstellungen",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Ton.dc.html",
+  "Kopfhoerer.dc.html",
+  "Takt.dc.html",
+  "Tempi.dc.html",
+  "Einstellungen.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -240,
+   "text": "Erster Start",
+   "kind": "title1",
+   "maxW": 1330
+  },
+  "t2": {
+   "x": 1530,
+   "y": -240,
+   "text": "Übungstempi",
+   "kind": "title1",
+   "maxW": 860
+  }
+ },
+ "designSystems": []
+}
