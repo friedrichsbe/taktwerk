@@ -227,6 +227,13 @@ export function nextLetter(sections: Section[]): string {
   }
 }
 
+/** Jede wievielte Taktzahl im Lineal steht, damit sich die Kästchen nicht überdecken. */
+export function labelEvery(bars: number, width: number): number {
+  let every = 4;
+  while ((width / Math.max(1, bars)) * every < 38 && every < bars) every *= 2;
+  return every;
+}
+
 export function formatTime(seconds: number): string {
   const s = Math.max(0, seconds);
   return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

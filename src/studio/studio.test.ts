@@ -4,7 +4,7 @@ import { mergeEntries, type Entry } from '../heft/practice';
 import { packAll, packProject, unpackAll, unpackProject } from './bundle';
 import { concat } from './journal';
 import { makeChirp, measureLatency } from './latency';
-import { audibleTracks, duration, limit, newProject, peaksOf, isClipped, resample, takeStart, toInt16, type Take } from './model';
+import { audibleTracks, duration, limit, newProject, peaksOf, isClipped, resample, restore, takeStart, toInt16, type Take } from './model';
 import { decodeWav, encodeWav } from './wav';
 
 const take = (id: string, frames: number, extra: Partial<Take> = {}): Take => ({
@@ -74,6 +74,42 @@ describe('Stück', () => {
   test('zeichnet die Spitzen', () => {
     expect(peaksOf(new Float32Array([0, -0.5, 0.25, 1]), 2)).toEqual([0.5, 1]);
     expect(peaksOf(toInt16(new Float32Array([1, -1])), 8)).toEqual([1, 1]);
+  });
+});
+
+describe('Rückgängig', () => {
+  const take = (id: string): Take => ({ id, createdAt: 0, sampleRate: 48000, frames: 48000, start: 0, nudgeMs: 0, peaks: [] });
+  const section = (id: string) => ({ id, name: id, bars: 4, meter: '4/4', bpm: 90, ramp: false, fermata: 0, repeat: false });
+  const piece = () => {
+    const p = newProject('Test');
+    p.tracks[0] = { ...p.tracks[0], takes: [take('a'), take('b')], activeTake: 'b' };
+    return p;
+  };
+  const withFirst = (p: ReturnType<typeof piece>, part: object) => ({ ...p, tracks: p.tracks.map((t, i) => (i === 0 ? { ...t, ...part } : t)) });
+
+  test('holt einen Take zurück und behält, was danach aufgenommen wurde', () => {
+    const before = piece();
+    const after = withFirst(before, { takes: [take('a')], activeTake: 'a' });
+    const now = withFirst(after, { takes: [take('a'), take('neu')], activeTake: 'neu', volume: 0.5 });
+    const back = restore(before, after, now).tracks[0];
+    expect(back.takes.map((t) => t.id)).toEqual(['a', 'b', 'neu']);
+    expect(back.activeTake).toBe('neu');
+    expect(back.volume).toBe(0.5);
+  });
+
+  test('stellt ohne weitere Änderung genau den alten Stand her', () => {
+    const before = piece();
+    const after = withFirst(before, { takes: [take('a')], activeTake: 'a' });
+    expect(restore(before, after, after)).toEqual(before);
+  });
+
+  test('setzt Stimme und Abschnitt an ihren alten Platz', () => {
+    const before = { ...piece(), sections: [section('A'), section('B')] };
+    const ids = before.tracks.map((t) => t.id);
+    const noTrack = { ...before, tracks: before.tracks.filter((_, i) => i !== 1) };
+    expect(restore(before, noTrack, { ...noTrack, title: 'Neu' })).toMatchObject({ title: 'Neu', tracks: ids.map((id) => ({ id })) });
+    const noSection = { ...before, sections: [section('B')] };
+    expect(restore(before, noSection, noSection).sections!.map((s) => s.id)).toEqual(['A', 'B']);
   });
 });
 

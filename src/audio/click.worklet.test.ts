@@ -159,6 +159,19 @@ describe('Tempo-Treppe', () => {
     expect(processor.bpm).toBe(90);
   });
 
+  test('steigt nach einem von Hand gewählten Tempo von dort weiter', () => {
+    const trainer = { step: 10, every: 1, target: 200 };
+    const { processor } = run({ trainer }, 4);
+    const reached = processor.bpm;
+    expect(reached).toBeGreaterThan(130);
+    processor.port.sent.length = 0;
+    processor.port.onmessage({ data: { type: 'tempo', bpm: reached + 1 } });
+    render(processor, 3);
+    const tempi = beatsOf(processor).map((m: any) => m.bpm);
+    expect(tempi[0]).toBeGreaterThanOrEqual(reached + 1);
+    tempi.slice(1).forEach((bpm: number, i: number) => expect(bpm).toBeGreaterThanOrEqual(tempi[i]));
+  });
+
   test('lässt jeden vierten Takt schweigen, zählt aber weiter', () => {
     const { processor, audio } = run({ gap: 4 }, 8.4);
     // 2/4 bei 120: Auftakt 0,5 s, Takt 4 liegt bei 3,5 bis 4,5 s, Takt 8 bei 7,5 bis 8,5 s.

@@ -64,6 +64,11 @@ export class Metronome {
     this.node?.port.postMessage({ type: 'set', ...beat });
   }
 
+  /** Wechselt nur das laufende Tempo, ohne den Anfang der Tempo-Treppe zu ändern. */
+  tempo(bpm: number) {
+    this.node?.port.postMessage({ type: 'tempo', bpm });
+  }
+
   stop() {
     this.run++;
     this.events = [];

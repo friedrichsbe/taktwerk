@@ -96,6 +96,37 @@ export function duration(project: Project): number {
   return Math.max(0, ...project.tracks.map((t) => activeTake(t)).map((take) => (take ? takeEnd(take) : 0)));
 }
 
+/** Setzt an ihren alten Platz zurück, was zwischen `before` und `after` verschwunden ist. */
+function reinsert<T extends { id: string }>(before: T[], after: T[], now: T[]): T[] {
+  const result = [...now];
+  const has = (list: T[], id: string) => list.some((x) => x.id === id);
+  before.forEach((item, i) => {
+    if (has(after, item.id) || has(result, item.id)) return;
+    const neighbour = before.slice(0, i).reverse().find((x) => has(result, x.id));
+    result.splice(neighbour ? result.findIndex((x) => x.id === neighbour.id) + 1 : 0, 0, item);
+  });
+  return result;
+}
+
+/**
+ * „Rückgängig“: holt nur das Gelöschte zurück. Was seit dem Löschen dazukam, etwa eine
+ * neue Aufnahme, bleibt und bleibt auch gewählt.
+ */
+export function restore(before: Project, after: Project, now: Project): Project {
+  const tracks = reinsert(before.tracks, after.tracks, now.tracks).map((track) => {
+    const old = before.tracks.find((t) => t.id === track.id);
+    const cut = after.tracks.find((t) => t.id === track.id);
+    if (!old || !cut || old.takes === cut.takes) return track;
+    return {
+      ...track,
+      takes: reinsert(old.takes, cut.takes, track.takes),
+      activeTake: track.activeTake === cut.activeTake ? old.activeTake : track.activeTake,
+    };
+  });
+  const sections = reinsert(before.sections ?? [], after.sections ?? [], now.sections ?? []);
+  return { ...now, tracks, sections: sections.length ? sections : undefined };
+}
+
 export function peaksOf(samples: Float32Array | Int16Array, buckets = 240): number[] {
   const scale = samples instanceof Int16Array ? 1 / 32768 : 1;
   const count = Math.min(buckets, samples.length);

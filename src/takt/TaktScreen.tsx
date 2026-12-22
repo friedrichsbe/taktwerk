@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Metronome, type Beat, type Sound } from '../audio/metronome';
+import { useBack } from '../back';
 import { currentInstrument, sitWhile } from '../heft/practice';
 import { loadSettings, saveSettings } from '../settings';
 import { Amsel } from './Amsel';
@@ -149,12 +150,22 @@ export function TaktScreen({ onRunning }: { onRunning?: (running: boolean, bpm: 
 
   const getPosition = useCallback(() => metronome.position(), []);
   const setBpm = (next: (old: number) => number) => setSettings((s) => ({ ...s, bpm: clampBpm(next(s.bpm)) }));
-  const slower = useHoldRepeat(() => setBpm((v) => v - 1));
-  const faster = useHoldRepeat(() => setBpm((v) => v + 1));
+  /** Ein von Hand gewähltes Tempo. Auf der Treppe gilt es nur ab hier, der Anfang bleibt gemerkt. */
+  const choose = (next: number) => {
+    const value = clampBpm(next);
+    if (running) metronome.tempo(value);
+    if (running && trainer.on) return setClimbed(value);
+    setClimbed(null);
+    setBpm(() => value);
+  };
+  const slower = useHoldRepeat(() => choose(shown - 1));
+  const faster = useHoldRepeat(() => choose(shown + 1));
+  useBack(drawer !== null, () => setDrawer(null));
+  useBack(stand, () => setStand(false), 0);
 
   const tap = () => {
     const measured = tapTempo(taps.current, performance.now());
-    if (measured) setBpm(() => measured);
+    if (measured) choose(measured);
   };
 
   const toggle = async () => {

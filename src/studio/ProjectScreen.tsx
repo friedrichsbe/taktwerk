@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { microphoneProblem } from '../audio/mic';
 import type { Sound } from '../audio/metronome';
+import { useBack } from '../back';
 import { Drawer } from '../Drawer';
 import { addPractice } from '../heft/practice';
 import { loadSettings, saveSettings } from '../settings';
@@ -13,9 +14,9 @@ import { StagePlan } from './StagePlan';
 import { exportBackup, exportMix, exportSizes, exportStems } from './export';
 import { InstrumentIcon, INSTRUMENTS } from './InstrumentIcon';
 import { startJournal } from './journal';
-import { activeTake, duration, isClipped, newId, newTrack, peaksOf, takeEnd, toInt16, type ClickMode, type Project, type Take, type Track } from './model';
+import { activeTake, duration, isClipped, newId, newTrack, peaksOf, restore, takeEnd, toInt16, type ClickMode, type Project, type Take, type Track } from './model';
 import { loadAudio, saveAudio, saveProject } from './store';
-import { barAt, compile, countIn, endOf, formatTime, positionIn, snap, type Score } from './score';
+import { barAt, compile, countIn, endOf, formatTime, labelEvery, positionIn, snap, type Score } from './score';
 import { ScoreEditor } from './ScoreEditor';
 import { Waveform } from './Waveform';
 
@@ -51,17 +52,19 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
   const [panel, setPanel] = useState<Panel>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
-  const [undo, setUndo] = useState<{ text: string; project: Project } | null>(null);
+  const [undo, setUndo] = useState<{ text: string; before: Project; after: Project } | null>(null);
   const [loop, setLoop] = useState<{ on: boolean; from: number; to: number }>({ on: false, from: 1, to: 4 });
   const [device, setDevice] = useState(() => loadSettings('studio', DEVICE_DEFAULTS));
   const [bars, setBars] = useState(8);
   const [count, setCount] = useState(0);
+  const [rulerWidth, setRulerWidth] = useState(240);
 
   const engine = useRef<StudioEngine | null>(null);
   engine.current ??= new StudioEngine();
   const recordFrom = useRef(0);
   const journal = useRef<ReturnType<typeof startJournal> | null>(null);
 
+  const ruler = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const clock = useRef<HTMLSpanElement>(null);
   const level = useRef<HTMLElement>(null);
@@ -103,8 +106,9 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
 
   /** Entfernen mit fünf Sekunden Bedenkzeit. Der Ton wird erst beim nächsten Start gelöscht. */
   const destroy = (text: string, next: (p: Project) => Project) => {
-    setUndo({ text, project: latest.current });
+    const before = latest.current;
     change(next);
+    setUndo({ text, before, after: latest.current });
   };
 
   useEffect(() => {
@@ -112,6 +116,13 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
     const timer = setTimeout(() => setUndo(null), 5000);
     return () => clearTimeout(timer);
   }, [undo]);
+
+  useLayoutEffect(() => {
+    // Im verborgenen Bereich ist die Breite 0, dann gilt die letzte weiter.
+    const observer = new ResizeObserver(([entry]) => entry.contentRect.width && setRulerWidth(entry.contentRect.width));
+    observer.observe(ruler.current!);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => engine.current!.setMix(project), [project]);
   useEffect(() => saveSettings('studio', device), [device]);
@@ -284,7 +295,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
     const draw = (seconds: number) => {
       const at = positionIn(score, Math.max(0, seconds));
       if (playhead.current) playhead.current.style.left = `${Math.min(100, (Math.max(0, seconds) / length) * 100)}%`;
-      if (clock.current) clock.current.textContent = `${formatTime(seconds)} · Takt ${at.bar + 1}.${(at.unit ?? 0) + 1}`;
+      if (clock.current) clock.current.textContent = `${formatTime(seconds)}\nTakt ${at.bar + 1}.${(at.unit ?? 0) + 1}`;
       if (where.current) {
         const name = project.sections?.[at.section]?.name;
         where.current.textContent = `${name ? `${name} · ` : ''}Takt ${at.bar + 1}${at.fermata ? ' 𝄐' : ''}`;
@@ -370,8 +381,10 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
 
   const recording = mode === 'countin' || mode === 'recording';
   const busyAudio = recording || mode === 'measuring';
-  const barCount = score.bars.length;
+  const numbered = labelEvery(score.bars.length, rulerWidth);
   const conducting = mode === 'countin' || (project.conductor === true && (mode === 'playing' || mode === 'recording'));
+  useBack(true, () => void stop().then(onBack), 0);
+  useBack(recording || conducting, () => void stop(), 2);
   const audible = hasAudio || !!project.sections || project.conductor === true || project.click === 'immer';
   const track = panel?.kind === 'track' ? project.tracks.find((t) => t.id === panel.id) : undefined;
   const sizes = panel?.kind === 'export' ? exportSizes(project) : null;
@@ -402,10 +415,10 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
       <div className="score">
         <div className="ruler">
           <span className="ruler-head">Takt</span>
-          <div className="ruler-bars" onPointerDown={scrub} onPointerMove={scrub}>
+          <div className="ruler-bars" ref={ruler} onPointerDown={scrub} onPointerMove={scrub}>
             {score.bars.map((bar, i) => {
               const left = `${(bar.time / length) * 100}%`;
-              // Mit Ablauf stehen die Probenbuchstaben da, sonst jede vierte Taktzahl.
+              // Mit Ablauf stehen die Probenbuchstaben da, sonst so viele Taktzahlen, wie Platz haben.
               if (project.sections) {
                 const starts = i < score.written && bar.section !== score.bars[i - 1]?.section;
                 return starts ? (
@@ -416,7 +429,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
                   <i key={i} style={{ left }} />
                 );
               }
-              return i % (barCount > 40 ? 8 : 4) === 0 ? (
+              return i % numbered === 0 ? (
                 <b key={i} style={{ left }}>
                   {i + 1}
                 </b>
@@ -550,7 +563,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
           <span>{undo.text}</span>
           <button
             onClick={() => {
-              change(() => undo.project);
+              change((now) => restore(undo.before, undo.after, now));
               setUndo(null);
             }}
           >

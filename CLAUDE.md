@@ -7,6 +7,7 @@ Offline-App (PWA und Android-APK) für Trompete und Gitarre. Kein Backend, kein 
 - `spike/` enthält Wegwerf-Tests, `design/` die Entwürfe. Beides ist nicht die App.
 - App: `src/` (React, TypeScript), je Bereich ein Ordner (`takt`, `tuner`, `studio`, `heft`). Audio-Thread in `public/click.worklet.js` und `public/record.worklet.js`, Android in `android/`. Befehle: `README.md`.
 - Zeit im Studio kommt nur aus `studio/score.ts` (mit und ohne Ablauf); Klang, Raum und Bühne aus `studio/stage.ts`. Abhören und WAV-Export nutzen denselben Signalweg in `engine.ts`.
+- Was sich öffnen lässt (Schublade, Seite, Vollbild), meldet sich mit `useBack` aus `src/back.ts` an, damit die Zurück-Geste es schließt.
 - `loadSettings` liest nur die Schlüssel der Vorgabe; Sammlungen mit freien Schlüsseln in ein Feld legen.
 - Rechnungen (Taktmuster, Schlagfigur, Tonhöhe, Mischung, Sicherung, Übezeit) stehen ohne Browser-APIs in eigenen Dateien und haben Tests. Web Audio fasst im Studio nur `studio/engine.ts` an.
 - Aufnahmen: erst der Ton in die Datenbank, dann der Verweis. Gelöschter Ton wird erst beim nächsten App-Start entfernt, damit „Rückgängig“ geht.

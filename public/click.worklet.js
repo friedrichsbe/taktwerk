@@ -55,6 +55,7 @@ class Click extends AudioWorkletProcessor {
         this.bars = 0;
         this.muted = false;
         this.pending = null;
+        this.chosen = null;
         this.list = null;
         this.index = 0;
         this.age = Infinity;
@@ -86,6 +87,9 @@ class Click extends AudioWorkletProcessor {
       } else if (data.type === 'set') {
         // Gilt ab dem nächsten dirigierten Schlag, der laufende bleibt, wie er ist.
         this.pending = data;
+      } else if (data.type === 'tempo') {
+        // Von Hand gewählt: gilt ab dem nächsten Schlag, die Treppe steigt von dort weiter.
+        this.chosen = data.bpm;
       } else if (data.type === 'stop') {
         this.running = false;
         this.age = Infinity;
@@ -129,6 +133,11 @@ class Click extends AudioWorkletProcessor {
       const at = pattern.steps.findIndex((s) => s.beat === step.beat);
       Object.assign(this, { bpm: tempo, pattern, sound, index: Math.max(0, at) });
       step = pattern.steps[this.index];
+    }
+
+    if (step.beat >= 0 && this.chosen) {
+      this.bpm = this.chosen;
+      this.chosen = null;
     }
 
     if (this.index === 0) this.bar();

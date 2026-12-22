@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ViewActive } from './back';
 import { HeftScreen } from './heft/HeftScreen';
 import { StudioScreen } from './studio/StudioScreen';
 import { TaktScreen } from './takt/TaktScreen';
@@ -24,7 +25,9 @@ export function App() {
       <main>
         {/* Bleibt eingehängt, damit der Takt beim Wechseln weiterläuft. */}
         <div className="view" hidden={tab !== 'takt'}>
-          <TaktScreen />
+          <ViewActive value={tab === 'takt'}>
+            <TaktScreen />
+          </ViewActive>
         </div>
         {tab === 'tuner' && (
           <div className="view">
@@ -34,7 +37,9 @@ export function App() {
         {/* Bleibt nach dem ersten Besuch offen, damit man an derselben Stelle weitermacht. */}
         {studioSeen && (
           <div className="view" hidden={tab !== 'studio'}>
-            <StudioScreen active={tab === 'studio'} />
+            <ViewActive value={tab === 'studio'}>
+              <StudioScreen active={tab === 'studio'} />
+            </ViewActive>
           </div>
         )}
         {tab === 'heft' && (
