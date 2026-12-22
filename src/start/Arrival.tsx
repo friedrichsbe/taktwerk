@@ -4,7 +4,7 @@ import { useBack } from '../back';
 import { measureDelay } from '../studio/Delay';
 import { StudioEngine } from '../studio/engine';
 import { InstrumentIcon } from '../studio/InstrumentIcon';
-import { Body, Leaf, Legs, SUN } from '../takt/Amsel';
+import { Body, Edge, Leaf, Legs, SUN } from '../takt/Amsel';
 import { wingFor, type Point } from '../takt/pose';
 import { listen } from '../tuner/listener';
 import { nearestNote, noteName, REFERENCES } from '../tuner/notes';
@@ -25,6 +25,7 @@ function Scene({ label, sun, baton, tilt, beak, happy, height = 350, children, f
       {sun && <path d={SUN} fill="#f5b81f" />}
       <path d="M-600 384 C-300 350 -120 388 -10 372 C60 352 112 366 190 356 C272 346 330 362 402 346 C520 326 700 372 990 352 L990 900 L-600 900 Z" fill="#1f3488" />
       <Leaf />
+      <Edge tilt={tilt} beak={beak} wing={wing.wing} />
       <Legs />
       <Body tilt={tilt} beak={beak}>
         {children}
@@ -156,7 +157,7 @@ export function Arrival({ again, onDone }: { again: boolean; onDone: () => void 
           <Scene
             label="Die Amsel trägt Kopfhörer"
             tilt={-4}
-            height={330}
+            height={344}
             front={<path className={measuring ? 'waves sounding' : 'waves'} d="M296 150 q14 18 0 38 M314 138 q24 30 0 62 M332 126 q34 42 0 86" stroke="#f8f6ef" strokeWidth="4" strokeLinecap="round" fill="none" />}
           >
             <path d="M160 132 C158 84 216 76 226 118" stroke="#f8f6ef" strokeWidth="8" fill="none" strokeLinecap="round" />

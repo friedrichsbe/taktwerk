@@ -13,6 +13,13 @@ const REST_TILT = -6;
 
 export const SUN = 'M82 46 C114 40 146 66 148 102 C150 138 122 166 86 167 C50 168 24 140 24 108 C24 76 48 52 82 46 Z';
 
+const TAIL = 'M138 260 C116 290 92 326 70 350 L92 346 L84 362 C116 336 144 310 164 290 Z';
+const TRUNK = 'M128 252 C124 204 146 172 182 168 C222 164 240 200 236 238 C232 282 204 304 172 304 C142 304 130 282 128 252 Z';
+const HEAD = 'M147 152 C145 118 168 96 194 98 C224 100 240 124 236 152 C232 180 210 194 188 192 C164 190 148 176 147 152 Z';
+const TUFT = 'M182 100 C176 88 180 77 193 71 C189 80 190 86 193 90 C196 83 202 79 208 80 C200 85 199 92 201 99 Z';
+const JAW = 'M229 152 L263 153 C252 159 241 163 232 164 C228 160 228 156 229 152 Z';
+const BEAK = 'M230 139 C244 140 260 145 273 150 C262 154 244 155 229 154 C227 148 228 143 230 139 Z';
+
 export const Leaf = () => (
   <>
     <path d="M46 318 C40 296 52 272 70 262 C78 288 70 310 46 318 Z M48 318 C28 310 16 292 18 274 C38 278 50 296 48 318 Z" fill="#2f8a63" />
@@ -24,23 +31,46 @@ export const Legs = () => (
   <path d="M150 298 L146 327 M146 327 L134 331 M146 327 L157 332 M184 296 L190 324 M190 324 L178 329 M190 324 L202 327" stroke="#f5b81f" strokeWidth="5" strokeLinecap="round" fill="none" />
 );
 
+/**
+ * Der weiße Papierrand, damit sie sich vom Blau abhebt. Er liegt unter der ganzen Amsel und ist
+ * genauso aufgebaut wie sie: Gleiche Namen bei `data-part` bewegen sich gemeinsam.
+ */
+export function Edge({ tilt = 0, beak = 0, wing }: { tilt?: number; beak?: number; wing: string }) {
+  return (
+    <g className="edge">
+      <g data-part="body">
+        <path data-part="tail" d={TAIL} />
+        <g className="breathe">
+          <path d={TRUNK} />
+          <g data-part="head" transform={`rotate(${tilt} 184 170)`}>
+            <path d={HEAD} />
+            <path data-part="tuft" d={TUFT} />
+            <path data-part="jaw" transform={`rotate(${beak} 232 153)`} d={JAW} />
+            <path d={BEAK} />
+          </g>
+        </g>
+      </g>
+      <path data-part="wing" d={wing} />
+    </g>
+  );
+}
+
 /** Rumpf und Kopf. `children` sitzen auf dem Kopf, etwa Kopfhörer. */
 export function Body({ tilt = 0, beak = 0, children }: { tilt?: number; beak?: number; children?: ReactNode }) {
   return (
     <g data-part="body">
       <g data-part="tail">
-        <path d="M138 260 C116 290 92 326 70 350 L92 346 L84 362 C116 336 144 310 164 290 Z" fill="#16141a" />
+        <path d={TAIL} fill="#16141a" />
         <path d="M140 276 C122 300 104 322 88 342" stroke="#4257c4" strokeWidth="2.5" strokeLinecap="round" fill="none" />
       </g>
       <g className="breathe">
-        <path d="M128 252 C124 204 146 172 182 168 C222 164 240 200 236 238 C232 282 204 304 172 304 C142 304 130 282 128 252 Z" fill="#16141a" />
-        <path d="M168 190 C180 202 208 202 222 188 C222 200 214 212 202 214 C186 216 170 206 168 190 Z" fill="#f8f6ef" opacity="0.14" />
+        <path d={TRUNK} fill="#16141a" />
         <path d="M150 268 q9 9 20 5 M171 281 q10 8 21 2 M196 270 q9 7 19 0" stroke="#4257c4" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity="0.7" />
         <g data-part="head" transform={`rotate(${tilt} 184 170)`}>
-          <path d="M147 152 C145 118 168 96 194 98 C224 100 240 124 236 152 C232 180 210 194 188 192 C164 190 148 176 147 152 Z" fill="#16141a" />
-          <path data-part="tuft" d="M182 100 C176 88 180 77 193 71 C189 80 190 86 193 90 C196 83 202 79 208 80 C200 85 199 92 201 99 Z" fill="#16141a" />
-          <path data-part="jaw" transform={`rotate(${beak} 232 153)`} d="M229 152 L263 153 C252 159 241 163 232 164 C228 160 228 156 229 152 Z" fill="#c98d0c" />
-          <path d="M230 139 C244 140 260 145 273 150 C262 154 244 155 229 154 C227 148 228 143 230 139 Z" fill="#f5b81f" />
+          <path d={HEAD} fill="#16141a" />
+          <path data-part="tuft" d={TUFT} fill="#16141a" />
+          <path data-part="jaw" transform={`rotate(${beak} 232 153)`} d={JAW} fill="#c98d0c" />
+          <path d={BEAK} fill="#f5b81f" />
           <circle cx="240" cy="146" r="1.4" fill="#c98d0c" />
           <circle cx="208" cy="137" r="12" fill="#f5b81f" />
           <g className="eye-open">
@@ -65,7 +95,7 @@ export function Amsel({ running, getPosition, onUnit }: Props) {
 
   useEffect(() => {
     const root = svg.current!;
-    const part = (name: string) => root.querySelector<SVGElement>(`[data-part="${name}"]`)!;
+    const part = (name: string) => [...root.querySelectorAll<SVGElement>(`[data-part="${name}"]`)];
     const body = part('body');
     const tail = part('tail');
     const head = part('head');
@@ -80,8 +110,8 @@ export function Amsel({ running, getPosition, onUnit }: Props) {
     const ring = part('ring');
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-    const set = (element: SVGElement, values: Record<string, string | number>) => {
-      for (const [key, value] of Object.entries(values)) element.setAttribute(key, String(value));
+    const set = (elements: SVGElement[], values: Record<string, string | number>) => {
+      for (const [key, value] of Object.entries(values)) for (const element of elements) element.setAttribute(key, String(value));
     };
 
     const draw = (tip: Point, shape: Wing, { bob = 0, tilt = 0, beak = 0, sway = 0, flick = 0 }) => {
@@ -199,6 +229,7 @@ export function Amsel({ running, getPosition, onUnit }: Props) {
       <path d="M100 330 L232 324 L240 372 L94 376 Z" fill="#f8f6ef" />
       <path d="M110 340 L226 335" stroke="#2a45b8" strokeWidth="3" fill="none" />
 
+      <Edge tilt={headTilt(REST)} wing={rest.wing} />
       <Legs />
       <Body tilt={headTilt(REST)} />
 

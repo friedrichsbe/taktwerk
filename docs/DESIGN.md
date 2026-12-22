@@ -3,6 +3,7 @@
 **Gewählt am 21.12.2026: Richtung B, „Die Amsel dirigiert“.** Scherenschnitt, eine Amsel als Dirigent.
 Vorlage: `design/canvas/project/Amsel.dc.html` (online: https://claude.ai/artifact/WznBH9EsQB9Yr275r52Nzs).
 Erster Start, Übungstempi und Einstellungen: `design/ankommen/`, freigegeben am 22.12.2026.
+Papierkante der Amsel und Vögel im Studio: `design/feinschliff/`, Variante A, freigegeben am 22.12.2026.
 
 Dieses Dokument ersetzt die visuellen Vorgaben in Sektion 10 des PRD (Farben, Schriften, „Precision Flat Minimalism“).
 
@@ -33,6 +34,13 @@ Seriös und elegant, dabei niedlich und spielerisch. Für einen Musiker und Kün
 | Bedienung | Karla |
 
 Formen wirken von Hand geschnitten: leicht unregelmäßig, keine exakten Kreise oder gleichen Eckenradien.
+
+## Die Vögel
+
+- Die Amsel hat immer einen weißen Papierrand (`Edge` in `takt/Amsel.tsx`), damit sie sich vom Blau abhebt.
+- Im Studio ist jede Stimme ein Vogel: Gelb Trompete, Grün Gitarre, Grau alles andere. Stumm schläft er,
+  ohne Aufnahme bleibt sein Platz auf der Leitung leer.
+- Solange aufgenommen wird, bewegt sich kein Vogel. Die Bühne in „Bühne und Raum“ behält die Instrumente.
 
 ## Dirigieren
 

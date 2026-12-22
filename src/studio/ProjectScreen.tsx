@@ -14,13 +14,16 @@ import { StudioEngine, type Recording } from './engine';
 import { DEFAULT_ROOM_AMOUNT, PRESETS, ROOMS, toneOf } from './stage';
 import { StagePlan } from './StagePlan';
 import { exportBackup, exportMix, exportSizes, exportStems } from './export';
-import { InstrumentIcon, INSTRUMENTS } from './InstrumentIcon';
+import { INSTRUMENTS } from './InstrumentIcon';
 import { startJournal } from './journal';
 import { activeTake, duration, FADE, isClipped, newId, newTrack, peakCount, peaksOf, restore, takeEnd, takeStart, toInt16, type ClickMode, type Project, type Take, type Track } from './model';
 import { loadAudio, saveProject } from './store';
 import { storeTake, type Spot } from './takes';
 import { barAt, compile, countIn, endOf, formatTime, labelEvery, positionIn, snap, type Score } from './score';
 import { ScoreEditor } from './ScoreEditor';
+import { Perch } from './Bird';
+import { moodOf } from './orchestra';
+import { Taken, type Kept } from './Taken';
 import { Waveform } from './Waveform';
 
 const MAX_TRACKS = 8;
@@ -35,7 +38,7 @@ const HEAD = 160;
 const WIDEST_BAR = 140;
 
 type Mode = 'stopped' | 'playing' | 'countin' | 'recording' | 'measuring';
-type Panel = { kind: 'piece' } | { kind: 'stage' } | { kind: 'score' } | { kind: 'export' } | { kind: 'loop' } | { kind: 'track'; id: string } | null;
+type Panel = { kind: 'piece' } | { kind: 'stage' } | { kind: 'score' } | { kind: 'export' } | { kind: 'loop' } | { kind: 'track'; id: string } | ({ kind: 'taken' } & Kept) | null;
 
 const megabytes = (bytes: number) => `${Math.max(0.1, bytes / 1e6).toFixed(1).replace('.', ',')} MB`;
 const pan = (value: number) => (Math.abs(value) < 0.05 ? 'Mitte' : `${value < 0 ? 'L' : 'R'} ${Math.round(Math.abs(value) * 100)}`);
@@ -164,13 +167,8 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
         return false;
       }
       change((p) => ({ ...p, tracks: p.tracks.map((t) => (t.id === trackId ? { ...t, takes: [...t.takes, take], activeTake: take.id } : t)) }));
-      if (take.part) {
-        const { score } = live.current;
-        setMessage(`${barsOf(score, take.part)} neu eingesetzt. Der alte Anlauf bleibt: Tippe auf den Namen der Stimme.`);
-      }
-      if (isClipped(samples)) {
-        setMessage('Der Take ist übersteuert. Spiel mit mehr Abstand, etwa einen bis anderthalb Meter, oder etwas am Mikrofon vorbei.');
-      }
+      const played = take.part ?? { from: takeStart(take), to: takeEnd(take) };
+      setPanel({ kind: 'taken', trackId, bars: barsOf(live.current.score, played), part: !!take.part, loud: isClipped(samples) });
       const instrument = latest.current.tracks.find((t) => t.id === trackId)?.instrument;
       if (instrument) addPractice(instrument, 'studio', samples.length / recording.sampleRate, 5);
       return true;
@@ -209,6 +207,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
 
   const play = async (from: number) => {
     setMessage('');
+    setPanel((p) => (p?.kind === 'taken' ? null : p));
     window.dispatchEvent(new Event('taktwerk:silence'));
     try {
       await ensureLoaded(live.current.project);
@@ -467,7 +466,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
   const sizes = panel?.kind === 'export' ? exportSizes(project) : null;
 
   return (
-    <div className="arranger">
+    <div className={busyAudio ? 'arranger' : 'arranger at-ease'}>
       <header>
         <button className="back" onClick={() => stop().then(onBack)} aria-label="Zurück zur Stückliste">
           ‹
@@ -539,14 +538,14 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
         </div>
 
         <div className="tracks">
-          {project.tracks.map((t) => {
+          {project.tracks.map((t, i) => {
             const take = activeTake(t);
             const isArmed = armed === t.id;
             return (
               <div key={t.id} className={`track${isArmed ? ' armed' : ''}${t.mute ? ' muted' : ''}`}>
                 <div className="track-head">
                   <button className="name" onClick={() => setPanel({ kind: 'track', id: t.id })} disabled={busyAudio}>
-                    <InstrumentIcon instrument={t.instrument} />
+                    <Perch instrument={t.instrument} mood={moodOf(t, project.tracks, mode === 'playing')} index={i} />
                     <span>{t.name}</span>
                   </button>
                   <div className="switches">
@@ -567,7 +566,7 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
                   ) : take ? (
                     <Waveform take={take} length={length} />
                   ) : (
-                    <span className="lane-note">tacet</span>
+                    <span className="lane-note">{isArmed ? 'Hier ist noch Platz.' : 'tacet'}</span>
                   )}
                 </div>
               </div>
@@ -602,7 +601,11 @@ export function ProjectScreen({ initial, active, onBack, onDelete, onDuplicate }
         </div>
       </div>
 
-      {mode === 'stopped' && (output === 'bluetooth' || (output === 'lautsprecher' && hasAudio)) && (
+      {panel?.kind === 'taken' && mode === 'stopped' && (
+        <Taken kept={panel} tracks={project.tracks} onListen={() => play(recordFrom.current)} onAgain={record} onClose={() => setPanel(null)} />
+      )}
+
+      {mode === 'stopped' && panel?.kind !== 'taken' && (output === 'bluetooth' || (output === 'lautsprecher' && hasAudio)) && (
         <p className="output-note" role="status">
           {output === 'bluetooth' ? 'Bluetooth hinkt hinterher. Zum Aufnehmen besser ein Kabel.' : 'Kein Kopfhörer: Beim Aufnehmen kommen die anderen Stimmen mit ins Mikrofon.'}
         </p>

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Amsel C: große Sonne</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Karla:wght@500;700&display=swap">
+<style>body{margin:0} *{font-variant-numeric:lining-nums !important} a{color:#16141a} a:hover{color:#1f3488} button{cursor:pointer} button:focus-visible,a:focus-visible{outline:3px solid #f5b81f;outline-offset:2px}</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;background:#2a45b8;color:#f8f6ef;font:500 16px/1.4 Karla,system-ui,sans-serif">
+  <div style="padding:26px 26px 0;display:flex;justify-content:space-between;align-items:flex-start">
+    <div><h1 style="margin:0;font:400 30px/1.15 'Young Serif',Georgia,serif">Takt</h1><p style="margin:0">Sie zählt mit.</p></div>
+    <div style="font:400 24px/1 'Young Serif',Georgia,serif;text-align:center;width:56px;padding:6px 0;background:#f8f6ef;color:#16141a;border-radius:14px 18px 16px 20px"><div>4</div><div>4</div></div>
+  </div>
+  <svg width="390" viewBox="0 36 390 364" role="img" aria-label="Die Amsel dirigiert einen Vierertakt" style="flex:1 1 0;min-height:0;display:block;overflow:visible" preserveAspectRatio="xMidYMax meet">
+    <path d="M112 50 C186 44 243 100 244 172 C246 246 190 300 118 301 C46 302 -9 246 -9 176 C-9 106 44 56 112 50 Z" fill="#f5b81f"></path><path d="M-600 384 C-300 350 -120 388 -10 372 C60 352 112 366 190 356 C272 346 330 362 402 346 C520 326 700 372 990 352 L990 900 L-600 900 Z" fill="#1f3488"></path><path d="M46 318 C40 296 52 272 70 262 C78 288 70 310 46 318 Z M48 318 C28 310 16 292 18 274 C38 278 50 296 48 318 Z" fill="#2f8a63"></path><path d="M46 316 C50 336 50 352 46 372" stroke="#2f8a63" stroke-width="3" fill="none"></path>
+    <path d="M100 330 L232 324 L240 372 L94 376 Z" fill="#f8f6ef"></path><path d="M110 340 L226 335" stroke="#2a45b8" stroke-width="3" fill="none"></path>
+    <path d="M150 298 L146 327 M146 327 L134 331 M146 327 L157 332 M184 296 L190 324 M190 324 L178 329 M190 324 L202 327" stroke="#f5b81f" stroke-width="5" stroke-linecap="round" fill="none"></path>
+    <g transform="translate(0 {{ bob }})">
+      <path d="M138 260 C116 290 92 326 70 350 L92 346 L84 362 C116 336 144 310 164 290 Z" fill="#16141a"></path><path d="M128 252 C124 204 146 172 182 168 C222 164 240 200 236 238 C232 282 204 304 172 304 C142 304 130 282 128 252 Z" fill="#16141a"></path>
+      <path d="M140 276 C122 300 104 322 88 342 M150 268 q9 9 20 5 M171 281 q10 8 21 2 M196 270 q9 7 19 0" stroke="#6f86ea" stroke-width="2.3" stroke-linecap="round" fill="none"></path>
+      <g transform="rotate({{ tilt }} 184 170)">
+        <path d="M147 152 C145 118 168 96 194 98 C224 100 240 124 236 152 C232 180 210 194 188 192 C164 190 148 176 147 152 Z" fill="#16141a"></path><path d="M182 100 C176 88 180 77 193 71 C189 80 190 86 193 90 C196 83 202 79 208 80 C200 85 199 92 201 99 Z" fill="#16141a"></path>
+        <path d="M229 152 L263 153 C252 159 241 163 232 164 C228 160 228 156 229 152 Z" fill="#c98d0c" transform="rotate({{ beak }} 232 153)"></path>
+        <path d="M230 139 C244 140 260 145 273 150 C262 154 244 155 229 154 C227 148 228 143 230 139 Z" fill="#f5b81f"></path>
+        <circle cx="208" cy="137" r="12" fill="#f5b81f"></circle>
+        <path d="{{ eye }}" fill="#16141a" stroke="#16141a" stroke-width="2.6" stroke-linecap="round"></path><circle cx="211" cy="134" r="{{ glint }}" fill="#f8f6ef"></circle>
+      </g>
+    </g>
+    <circle cx="{{ rx }}" cy="{{ ry }}" r="{{ rr }}" fill="none" stroke="{{ rc }}" stroke-width="4" opacity="{{ ro }}"></circle>
+    <path d="{{ wing }}" fill="#16141a" stroke="#6f86ea" stroke-width="3" stroke-linejoin="round"></path>
+    <path d="M{{ hx }} {{ hy }} L{{ x }} {{ y }}" stroke="#f8f6ef" stroke-width="5" stroke-linecap="round"></path><circle cx="{{ hx }}" cy="{{ hy }}" r="7" fill="#f8f6ef"></circle>
+    <path d="{{ trail }}" fill="none" stroke="#f8f6ef" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 9"></path>
+    <circle cx="{{ x }}" cy="{{ y }}" r="8" fill="#ee6a4d"></circle>
+  </svg>
+  <svg width="390" height="58" viewBox="0 0 390 58" role="img" aria-label="Vier Zählzeiten" style="flex:none;background:#1f3488"><path d="M62 4 L96 1 L99 40 L64 42 Z" fill="{{ b1 }}"></path><path d="M140 9 L172 12 L170 42 L137 39 Z" fill="{{ b2 }}"></path><path d="M218 11 L251 8 L253 39 L219 42 Z" fill="{{ b3 }}"></path><path d="M295 8 L327 11 L325 41 L293 40 Z" fill="{{ b4 }}"></path><g font-family="'Young Serif',Georgia,serif" font-size="18" text-anchor="middle" fill="#16141a"><text x="80" y="31">1</text><text x="155" y="31">2</text><text x="235" y="31">3</text><text x="310" y="31">4</text></g></svg>
+  <div style="flex:none;position:relative;background:#f8f6ef;color:#16141a;display:flex;flex-direction:column;gap:14px;padding:14px 24px 18px">
+    <svg width="390" height="16" viewBox="0 0 390 16" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;left:0;top:-15px"><path d="M0 16 L0 8 C50 2 92 12 148 7 C214 1 262 13 316 6 C350 2 372 8 390 5 L390 16 Z" fill="#f8f6ef"></path></svg>
+    <div style="display:flex;align-items:center;justify-content:space-between"><button aria-label="Langsamer" style="width:58px;height:56px;border:0;border-radius:48% 52% 46% 54%;background:#e4e0d2;color:#16141a;font:400 30px 'Young Serif',Georgia,serif">−</button><div style="text-align:center"><div style="font:400 58px/1 'Young Serif',Georgia,serif">92</div><div style="font:700 14px Karla,sans-serif">♩ · Andante · antippen</div></div><button aria-label="Schneller" style="width:58px;height:56px;border:0;border-radius:52% 48% 55% 45%;background:#e4e0d2;color:#16141a;font:400 30px 'Young Serif',Georgia,serif">+</button></div>
+    <div style="display:grid;grid-template-columns:1fr auto auto;gap:8px"><button onClick="{{ toggle }}" style="border:0;display:flex;align-items:center;justify-content:center;height:60px;border-radius:34px 30px 36px 28px;background:#16141a;color:#f8f6ef;font:400 22px 'Young Serif',Georgia,serif;text-decoration:none">{{ action }}</button><button style="border:0;border-radius:24px 28px 22px 26px;padding:0 16px;background:#e4e0d2;color:#16141a;font:700 16px Karla,sans-serif">Treppe</button><button style="border:0;border-radius:28px 22px 26px 24px;padding:0 16px;background:#e4e0d2;color:#16141a;font:700 16px Karla,sans-serif">Klang</button></div>
+  </div>
+<nav style="flex:none;display:grid;grid-template-columns:repeat(4, minmax(0,1fr));background:#f8f6ef;color:#16141a;text-align:center;font-size:15px"><div style="padding:14px 0 20px;font-weight:700"><span style="display:inline-block;padding:4px 14px;border-radius:46% 54% 50% 50%;background:#f5b81f">Takt</span></div><div style="padding:14px 0 20px;font-weight:500"><span style="display:inline-block;padding:4px 14px;border-radius:46% 54% 50% 50%;background:transparent">Tuner</span></div><div style="padding:14px 0 20px;font-weight:500"><span style="display:inline-block;padding:4px 14px;border-radius:46% 54% 50% 50%;background:transparent">Studio</span></div><div style="padding:14px 0 20px;font-weight:500"><span style="display:inline-block;padding:4px 14px;border-radius:46% 54% 50% 50%;background:transparent">Heft</span></div></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { running: true, at: 1.62 };
+  pose = (() => {
+
+const ICTUS                          = {
+  '1': [[324, 272]],
+  '2': [[322, 272], [340, 202]],
+  '3': [[324, 272], [284, 232], [330, 178]],
+  '4': [[324, 272], [368, 228], [284, 222], [332, 170]],
+  '5': [[324, 272], [352, 234], [382, 218], [278, 226], [332, 170]],
+  '5b': [[324, 272], [364, 232], [292, 232], [262, 214], [332, 170]],
+  '6': [[324, 272], [354, 240], [384, 220], [284, 232], [258, 212], [332, 172]],
+};
+const figureOf = ({ figure, beats }          ) => ICTUS[figure ?? String(beats)] ?? ICTUS['4'];
+const REST        = [292, 302];
+function bezier(a       , b       , c       , d       , u        )        {
+  const v = 1 - u;
+  const at = (i       ) => v * v * v * a[i] + 3 * v * v * u * b[i] + 3 * v * u * u * c[i] + u * u * u * d[i];
+  return [at(0), at(1)];
+}
+function tipAt(position          )        {
+  const { beat, t } = position;
+  const points = figureOf(position);
+  const from = beat < 0 ? REST : points[beat % points.length];
+  const next = beat < 0 ? 0 : (beat + 1) % points.length;
+  const to = points[next];
+  const dx = to[0] - from[0];
+  const big = next === 0; // Vor der Eins holt sie am weitesten aus.
+  const u = t + 0.12 * Math.sin(2 * Math.PI * t);
+  return bezier(
+    from,
+    [from[0] + dx * 0.1, from[1] - (big ? 80 : 44)],
+    [to[0] - dx * 0.1, to[1] - (big ? 170 : 64)],
+    to,
+    u,
+  );
+}
+const round = (n        ) => Math.round(n * 10) / 10;
+const xy = ([x, y]       ) => `${round(x)} ${round(y)}`;
+const clamp = (value        , limit        ) => Math.max(-limit, Math.min(limit, value));
+const SHOULDER        = [186, 214];
+const BONE = 62;
+function wingFor(tip       , drag        = [0, 0])       {
+  const hand        = [222 + (tip[0] - 222) * 0.52, 222 + (tip[1] - 222) * 0.52];
+  const [sx, sy] = SHOULDER;
+  const [hx, hy] = hand;
+  const dx = hx - sx;
+  const dy = hy - sy;
+  const reach = Math.min(Math.hypot(dx, dy), BONE * 2);
+  const bend = Math.sqrt(BONE * BONE - (reach / 2) ** 2) * 0.55;
+  const elbow        = [(sx + hx) / 2 - (dy / Math.max(reach, 1)) * bend, (sy + hy) / 2 + (dx / Math.max(reach, 1)) * bend];
+  const [ex, ey] = elbow;
+  const lx = clamp(-drag[0] * 0.5, 11);
+  const ly = clamp(-drag[1] * 0.5, 11);
+  const wrist        = [hx + 2, hy + 8];
+  const first        = [(hx + ex) / 2 + lx * 0.6, (hy + ey) / 2 + 17 + ly * 0.6];
+  const second        = [ex - 6 + lx, ey + 19 + ly];
+  const feather = (from       , to       )         => `Q${xy([(from[0] + to[0]) / 2 + 8, (from[1] + to[1]) / 2 + 11])} ${xy(to)}`;
+  const flank        = [170, 254];
+  return {
+    hand,
+    elbow,
+    wing:
+      `M174 204 C${xy([sx + 26, sy - 26])} ${xy([hx - 24, hy - 20])} ${xy([hx + 5, hy - 6])}` +
+      ` L${xy(wrist)} ${feather(wrist, first)} ${feather(first, second)} ${feather(second, flank)} Z`,
+    arm: `M${xy([sx + 2, sy + 2])} Q${xy([ex, ey - 4])} ${xy([hx - 7, hy + 1])}`,
+  };
+}
+const headTilt = (tip       ) => (tip[1] - 220) * 0.05;
+function poseAt(position          , calm = false)       {
+  const { beat, t } = position;
+  const points = figureOf(position);
+  const landed = beat >= 0 ? points[beat % points.length] : null;
+  const tip = calm ? (landed ?? REST) : tipAt(position);
+  let trail = '';
+  if (!calm) {
+    trail = `M${xy(tip)}`;
+    for (let k = 1; k <= 8; k++) trail += ` L${xy(tipAt({ ...position, t: Math.max(0, t - k * 0.04) }))}`;
+  }
+  const before = calm ? tip : tipAt({ ...position, t: Math.max(0, t - 0.07) });
+  const drag        = [tip[0] - before[0], tip[1] - before[1]];
+  const distance = Math.min(t, 1 - t);
+  const accent = beat === 0;
+  const spread = Math.min(1, t / 0.4);
+  return {
+    tip,
+    ...wingFor(tip, drag),
+    trail,
+    beak: accent && !calm ? 15 * Math.max(0, 1 - t / 0.55) : 0,
+    tuft: clamp(-drag[0] * 0.7 - drag[1] * 0.3, 16),
+    bob: calm ? 0 : 5 * Math.max(0, 1 - distance / 0.3) ** 2,
+    tilt: calm ? 0 : headTilt(tip),
+    happy: accent && t < 0.5,
+    ring:
+      landed && spread < 1
+        ? {
+            at: landed,
+            r: calm ? 18 : 8 + spread * (accent ? 34 : 22),
+            opacity: calm ? 0.9 : 1 - spread,
+            accent,
+          }
+        : null,
+  };
+}
+
+    return { poseAt, wingFor, REST };
+  })();
+  calm = false;
+  componentDidMount() {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let last = performance.now();
+    const loop = (now) => {
+      this.calm = query.matches;
+      const step = ((now - last) * 92) / 60000;
+      last = now;
+      if (this.state.running) this.setState((s) => ({ at: (s.at + step) % 4 }));
+      this.frame = requestAnimationFrame(loop);
+    };
+    this.frame = requestAnimationFrame(loop);
+  }
+  componentWillUnmount() { cancelAnimationFrame(this.frame); }
+  renderVals() {
+    const { running, at } = this.state;
+    const beat = running ? Math.floor(at) % 4 : -1;
+    const p = running ? this.pose.poseAt({ beat, beats: 4, t: at % 1 }, this.calm) : { tip: this.pose.REST, ...this.pose.wingFor(this.pose.REST), bob: 0, tilt: -6, beak: 0, trail: '', happy: false, ring: null };
+    const f = (n) => n.toFixed(1);
+    const box = (i) => (beat === i ? '#f5b81f' : '#f8f6ef');
+    return {
+      wing: p.wing, trail: p.trail || 'M0 0', x: f(p.tip[0]), y: f(p.tip[1]), hx: f(p.hand[0]), hy: f(p.hand[1]), bob: f(p.bob), tilt: f(p.tilt), beak: f(p.beak),
+      eye: p.happy ? 'M202 138 Q209 130 216 138 Q209 133 202 138 Z' : 'M203.5 137 a5.5 6 0 1 0 11 0 a5.5 6 0 1 0 -11 0', glint: p.happy ? 0 : 2.2,
+      rx: p.ring ? p.ring.at[0] : 0, ry: p.ring ? p.ring.at[1] : 0, rr: p.ring ? f(p.ring.r) : 0, ro: p.ring ? f(p.ring.opacity) : 0, rc: p.ring && p.ring.accent ? '#f5b81f' : '#f8f6ef',
+      b1: box(0), b2: box(1), b3: box(2), b4: box(3),
+      action: running ? 'Abwinken' : 'Einsatz', toggle: () => this.setState({ running: !running, at: 0 }),
+    };
+  }
+}
+</script>
+</body>
+</html>

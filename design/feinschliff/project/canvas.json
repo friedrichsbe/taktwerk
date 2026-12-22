@@ -1,0 +1,84 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-22T08:15:00Z"
+ },
+ "title": "Taktwerk: Feinschliff",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "A · Papierkante",
+   "is_interactive": true
+  },
+  "Himmel.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "B · Hellerer Himmel",
+   "is_interactive": true
+  },
+  "Sonne.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "C · Große Sonne",
+   "is_interactive": true
+  },
+  "Orchester.dc.html": {
+   "x": 1530,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Studio: das Orchester"
+  },
+  "Stueck.dc.html": {
+   "x": 2000,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Stück in Ruhe"
+  },
+  "ImKasten.dc.html": {
+   "x": 2470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Nach der Aufnahme"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Himmel.dc.html",
+  "Sonne.dc.html",
+  "Orchester.dc.html",
+  "Stueck.dc.html",
+  "ImKasten.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -240,
+   "text": "Die Amsel vor dem Blau",
+   "kind": "title1",
+   "maxW": 1330
+  },
+  "t2": {
+   "x": 1530,
+   "y": -240,
+   "text": "Ein Vogel je Stimme",
+   "kind": "title1",
+   "maxW": 1330
+  }
+ },
+ "designSystems": []
+}

@@ -234,12 +234,12 @@ main { flex: 1; min-height: 0; }
 /* Die Stücke stehen da wie in einem Programmheft. */
 .programme { margin: 0; padding: 0; list-style: none; background: var(--paper); color: var(--ink); }
 .programme li + li { border-top: 1.5px solid var(--paper-shade); }
-.programme button { width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 0 8px; padding: 14px 24px 12px; text-align: left; }
-.programme strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 62vw; font: 400 21px/1.3 var(--title); }
-.programme .dots { border-bottom: 2.5px dotted rgb(22 20 26 / 30%); transform: translateY(-4px); }
+.programme button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; padding: 10px 24px 8px; text-align: left; }
+.programme strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 400 21px/1.3 var(--title); }
 .programme .length { font: 400 17px var(--title); font-variant-numeric: lining-nums tabular-nums; }
-.programme .about { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; font-size: 14px; }
-.programme .about .instrument { width: 20px; height: 20px; }
+.programme .about { grid-column: 1 / -1; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; font-size: 14px; }
+.flock { display: flex; min-width: 0; margin-left: -4px; }
+.flock .bird-perch { flex: 0 1 46px; min-width: 0; height: 38px; }
 .new-piece { display: flex; flex-direction: column; gap: 10px; padding: 20px 24px 28px; }
 .new-piece h2 { margin: 0; font: 400 20px var(--title); }
 .new-piece button { min-height: 52px; padding: 0 20px; text-align: left; background: var(--paper); color: var(--ink); font-weight: 700; border-radius: 20px 26px 18px 24px; }
@@ -248,6 +248,40 @@ main { flex: 1; min-height: 0; }
 .new-piece button:disabled { opacity: 0.5; }
 .new-piece h2 + button { margin-top: 0; }
 .new-piece p { font-size: 14px; }
+
+/* Je Stimme ein Vogel: Gelb Trompete, Grün Gitarre, Grau alles andere. */
+.orchestra { flex: none; display: block; width: 100%; height: 196px; margin-top: -10px; overflow: visible; }
+.library { overflow-x: hidden; }
+.library header { position: relative; }
+.wire { fill: none; stroke: var(--paper); stroke-width: 2; opacity: 0.75; }
+.bird-perch { flex: none; width: 62px; height: 52px; color: var(--ink); overflow: visible; }
+.bird .plumage { fill: #8d93b5; }
+.bird .feather { fill: #4b5070; }
+.bird.trompete .plumage { fill: #f0ac12; }
+.bird.trompete .feather { fill: var(--ink); }
+.bird.gitarre .plumage { fill: #43a579; }
+.bird.gitarre .feather { fill: #1d5f45; }
+.horn { fill: var(--ink); }
+.orchestra .horn, .landing-place .horn { fill: var(--paper); }
+/* Sie rühren sich nur, solange nichts aufgenommen wird. */
+.bird-eye { transform-box: fill-box; transform-origin: center; }
+.library .bird-eye, .at-ease .bird-eye { animation: blink 6.5s infinite; animation-delay: calc(var(--nth) * -1.7s); }
+.bird.landing { animation: land 0.75s cubic-bezier(0.25, 0.8, 0.4, 1) backwards; }
+@keyframes land { from { transform: translate(90px, -110px) rotate(-14deg); } 78% { transform: translateY(4px); } }
+.hurra { fill: none; stroke: var(--beak); stroke-width: 3; stroke-linecap: round; animation: hurra 0.25s 0.7s backwards; }
+@keyframes hurra { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .library .bird-eye, .at-ease .bird-eye, .bird.landing, .hurra { animation: none; } }
+
+.taken { position: relative; flex: none; padding: 0 24px 18px; overflow: hidden; background: var(--sky); border-radius: 22px 26px 0 0 / 18px 22px 0 0; animation: rise 0.22s ease-out; }
+.landing-place { display: block; width: calc(100% + 48px); height: 146px; margin: 0 -24px; overflow: visible; }
+.taken h2 { margin: 6px 0 0; font: 400 26px/1.2 var(--title); }
+.taken p { margin: 2px 0 0; font-size: 15px; }
+.put-away { position: absolute; top: 6px; right: 8px; width: 48px; height: 48px; font-size: 18px; }
+.taken-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.taken-actions button { min-height: 54px; background: var(--paper); color: var(--ink); font: 400 19px var(--title); border-radius: 30px 26px 32px 24px; }
+.taken-actions button + button { background: var(--hill); color: var(--paper); border-radius: 26px 32px 24px 30px; }
+@media (max-height: 560px) { .orchestra { height: 140px; margin-top: -30px; } .landing-place { display: none; } .taken h2 { margin-top: 12px; } }
+@media (prefers-reduced-motion: reduce) { .taken { animation: none; } }
 
 .instrument { width: 26px; height: 26px; flex: none; fill: currentColor; }
 .instrument.trompete { color: #c98d0c; }
@@ -281,8 +315,8 @@ main { flex: 1; min-height: 0; }
 .track.armed, .track.armed .track-head { background: #fdeee9; }
 .track.muted .wave { opacity: 0.3; }
 .track-head { position: sticky; left: 0; z-index: 1; background: var(--paper); display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 4px 4px 8px 6px; border-right: 1.5px solid var(--ink); min-width: 0; }
-.track-head .name { display: flex; align-items: center; gap: 6px; min-height: 44px; text-align: left; font-weight: 700; font-size: 14px; line-height: 1.15; min-width: 0; }
-.track-head .name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.track-head .name { display: flex; align-items: center; gap: 2px; min-height: 44px; text-align: left; font-weight: 700; font-size: 14px; line-height: 1.15; min-width: 0; }
+.track-head .name span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .switches { display: flex; gap: 2px; }
 .switches button { width: 48px; height: 48px; display: grid; place-items: center; background: var(--paper-shade); font: 400 17px var(--title); border-radius: 13px 17px 12px 16px; }
 .switches button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
@@ -529,6 +563,11 @@ nav [aria-current] span { background: var(--beak); }
 .tuner .sheet { flex: none; gap: 8px; padding-bottom: 10px; }
 /* Hier stehen die Knöpfe untereinander, da darf der große nicht zusammengedrückt werden. */
 .tuner .sheet > .go { flex: none; }
+
+/* Weißer Papierrand um die Amsel, wie mit der Schere ausgeschnitten */
+.edge { fill: var(--paper); stroke: var(--paper); stroke-width: 11; stroke-linejoin: round; }
+.listener .edge { stroke-width: 5; }
+.listener { clip-path: inset(-20px -20px 0 -20px); }
 
 /* Augen und Leben im Stillstand */
 .eye-happy { display: none; }

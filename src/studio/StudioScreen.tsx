@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { archiveProblem, audioBytes, backUp, megabytes, readArchive, tidy } from './archive';
-import { InstrumentIcon } from './InstrumentIcon';
+import { Orchestra, Perch } from './Bird';
 import { activeTake, duration, newProject, TEMPLATES, type Project } from './model';
+import { moodOf } from './orchestra';
 import { ProjectScreen } from './ProjectScreen';
 import { keepStorage, listProjects, removeProject, saveProject } from './store';
 import { formatTime } from './score';
@@ -86,6 +87,8 @@ export function StudioScreen({ active }: { active: boolean }) {
     await reload();
   };
 
+  /** Wer im Bild sitzt, solange es noch kein Stück gibt. */
+  const [strangers] = useState(() => TEMPLATES[0].tracks());
   const open = projects?.find((p) => p.id === openId);
   // Einmal im Monat daran erinnern, sobald es etwas zu verlieren gibt.
   const since = Number(localStorage.getItem('gesichert')) || Math.min(...(projects ?? []).map((p) => p.createdAt));
@@ -109,8 +112,9 @@ export function StudioScreen({ active }: { active: boolean }) {
         <div className="library">
           <header>
             <h1>Studio</h1>
-            <p>{projects?.length ? 'Deine Stücke.' : 'Spiel mit dir selbst im Orchester.'}</p>
+            <p>{projects?.length ? `Zuletzt geprobt: ${projects[0].title}` : 'Spiel mit dir selbst im Orchester.'}</p>
           </header>
+          {projects && <Orchestra tracks={projects[0]?.tracks ?? strangers} />}
 
           {error && (
             <p className="banner" role="alert">
@@ -136,12 +140,13 @@ export function StudioScreen({ active }: { active: boolean }) {
                 <li key={project.id}>
                   <button onClick={() => setOpenId(project.id)}>
                     <strong>{project.title}</strong>
-                    <span className="dots" aria-hidden="true" />
                     <span className="length">{takes ? formatTime(duration(project)) : 'tacet'}</span>
                     <span className="about">
-                      {project.tracks.map((t) => (
-                        <InstrumentIcon key={t.id} instrument={t.instrument} />
-                      ))}
+                      <span className="flock">
+                        {project.tracks.map((t, i) => (
+                          <Perch key={t.id} instrument={t.instrument} mood={moodOf(t, project.tracks)} index={i} />
+                        ))}
+                      </span>
                       {project.sections ? 'mit Ablauf' : `${project.meter.split(' ')[0]} · ${project.bpm} bpm`}
                     </span>
                   </button>
